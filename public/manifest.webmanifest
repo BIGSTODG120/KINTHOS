@@ -1,0 +1,16 @@
+{
+  "name": "KINTHOS",
+  "short_name": "KINTHOS",
+  "description": "Peer support, practical resources and a clearer next step. AI can guide you. People make the difference.",
+  "id": "/",
+  "start_url": "/app",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#051017",
+  "theme_color": "#051017",
+  "icons": [
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
