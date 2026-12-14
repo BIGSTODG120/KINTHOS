@@ -7,8 +7,9 @@ import { streamSSE, type SSEStreamingApi } from 'hono/streaming'
 
 import { DAILY_MESSAGE_LIMIT, DEFAULT_MODEL, MAX_CONTEXT_MESSAGES, MAX_MESSAGE_CHARS, SYSTEM_PROMPT, type ModelId } from '../../shared/config'
 import type { ChatEvent, Message } from '../../shared/types'
-import { AiError, aiConfigured, complete, isModelId, type ChatMessage } from '../ai'
+import { AiError, complete, isModelId, type ChatMessage } from '../ai'
 import { id, mapConversation, mapMessage, now, repliesToday, titleFrom, utcDay } from '../db'
+import { credentialsFor } from '../keys'
 import type { AppContext } from '../env'
 
 export const chat = new Hono<AppContext>()
@@ -37,7 +38,10 @@ const WRITE_TIMEOUT = 10_000
 chat.post('/', async (c) => {
   const db = c.get('db')
   const owner = c.get('user').sub
-  if (!aiConfigured(c.env)) return c.json({ error: 'not_configured', message: 'No API key is configured yet.' }, 503)
+  // The member's own encrypted key wins. Otherwise the owner's FreeBuff key.
+  const credentials = await credentialsFor(c.env, db, owner)
+  if (!credentials) return c.json({ error: 'not_configured', message: 'No API key is configured yet. Add one in Settings.' }, 503)
+  const creds: { key: string; base: string; member: boolean } = credentials
 
   const input = await c.req.json<Input>().catch(() => ({}) as Input)
   const regenerate = input.regenerate === true
@@ -157,7 +161,7 @@ chat.post('/', async (c) => {
 
     try {
       if (!(await send({ type: 'start', conversation, userMessage, assistantMessageId }))) return await abandon()
-      for await (const piece of complete(c.env, { model, messages: prompt, signal: controller.signal })) {
+      for await (const piece of complete(c.env, { model, messages: prompt, signal: controller.signal, credentials: creds })) {
         if (gone) return
         text += piece
         if (!(await send({ type: 'delta', text: piece }))) return await abandon()

@@ -1,5 +1,7 @@
 import type { FreebuffUser } from '@freebuff/auth'
 
+import type { D1Database } from '@cloudflare/workers-types'
+
 export interface Env {
   ASSETS: Fetcher
   // Attached by Freebuff Sites once provisioned (sites_add_storage). Optional so
@@ -12,6 +14,9 @@ export interface Env {
   FREEBUFF_API_KEY?: string
   // Optional override of the API origin; defaults to the Freebuff API.
   FREEBUFF_API_BASE_URL?: string
+  // Encrypts member API keys at rest. 32 characters or more. Without it the
+  // app refuses to store a member key and keeps using the FreeBuff key.
+  KEY_ENCRYPTION_SECRET?: string
   // Injected on deploy once Sign in with Freebuff is enabled (sites_enable_auth).
   FREEBUFF_CLIENT_ID?: string
   FREEBUFF_ISSUER?: string

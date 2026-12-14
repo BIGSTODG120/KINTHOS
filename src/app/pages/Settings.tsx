@@ -4,7 +4,9 @@ import { useNavigate } from 'react-router'
 
 import { DAILY_MESSAGE_LIMIT, FREEBUFF_API_KEYS_URL } from '../../shared/config'
 import { Avatar, Badge, Button, ConfirmDialog, useToast } from '../components/ui'
-import { useDeleteAllConversations, useMe } from '../lib/api'
+import { ApiError } from '../lib/api'
+import { useDeleteAllConversations, useDeleteKey, useKeys, useMe, useSaveKey } from '../lib/api'
+import { Input } from '../components/ui'
 import { untilLabel } from '../lib/format'
 
 export function Settings() {
@@ -13,6 +15,11 @@ export function Settings() {
   const navigate = useNavigate()
   const [confirm, setConfirm] = useState(false)
   const clear = useDeleteAllConversations()
+  const keys = useKeys()
+  const saveKey = useSaveKey()
+  const removeKey = useDeleteKey()
+  const [provider, setProvider] = useState('openai')
+  const [apiKey, setApiKey] = useState('')
   if (!me) return null
   const connections: { label: string; ok: boolean; detail: string; action?: React.ReactNode }[] = [
     {
@@ -65,6 +72,97 @@ export function Settings() {
             <div className="mt-3 h-1.5 overflow-hidden rounded-[3px] bg-surface-2">
               <div className="h-full rounded-[3px] bg-fg transition-[width] duration-500" style={{ width: `${Math.min(100, Math.round((me.usage.used / DAILY_MESSAGE_LIMIT) * 100))}%` }} />
             </div>
+          </div>
+        </section>
+
+        <section className="mt-8">
+          <h2 className="text-[13.5px] font-semibold">Your API key</h2>
+          <div className="mt-3 rounded-card bg-surface p-4 shadow-card">
+            {!keys.data ? null : keys.data.key ? (
+              <div className="flex items-center justify-between gap-4">
+                <div className="min-w-0">
+                  <p className="text-[13.5px] font-medium">
+                    {keys.data.providers.find((p) => p.id === keys.data!.key!.provider)?.name ?? keys.data.key.provider} key ending {keys.data.key.last4}
+                  </p>
+                  <p className="mt-0.5 text-[12.5px] text-faint">Encrypted on the server. The key cannot be shown again.</p>
+                </div>
+                <Button
+                  variant="danger"
+                  disabled={removeKey.isPending}
+                  onClick={() =>
+                    removeKey.mutate(undefined, {
+                      onSuccess: () => toast('Key removed'),
+                      onError: () => toast('Could not remove the key', 'danger'),
+                    })
+                  }
+                >
+                  Remove
+                </Button>
+              </div>
+            ) : (
+              <form
+                className="space-y-3"
+                onSubmit={(event) => {
+                  event.preventDefault()
+                  saveKey.mutate(
+                    { provider, apiKey },
+                    {
+                      onSuccess: () => {
+                        setApiKey('')
+                        toast('Key saved and checked')
+                      },
+                      onError: (error) => toast(error instanceof ApiError ? error.message : 'Could not save the key', 'danger'),
+                    },
+                  )
+                }}
+              >
+                <p className="text-[12.5px] leading-relaxed text-muted">
+                  Use your own OpenAI-compatible provider. The key is checked, then encrypted. Replies use your key before the app key.
+                </p>
+                <div className="flex flex-col gap-2 sm:flex-row">
+                  <select
+                    value={provider}
+                    onChange={(event) => setProvider(event.target.value)}
+                    className="h-10 rounded-tile bg-surface-2 px-3 text-[13.5px] text-fg outline-none ring-focus"
+                    aria-label="Provider"
+                  >
+                    {keys.data.providers.map((item) => (
+                      <option key={item.id} value={item.id}>
+                        {item.name}
+                      </option>
+                    ))}
+                  </select>
+                  <Input
+                    type="password"
+                    value={apiKey}
+                    onChange={(event) => setApiKey(event.target.value.trim())}
+                    placeholder="Paste the API key"
+                    autoComplete="off"
+                    spellCheck={false}
+                    className="flex-1"
+                    aria-label="API key"
+                  />
+                  <Button type="submit" disabled={saveKey.isPending || apiKey.length < 16}>
+                    {saveKey.isPending ? 'Checking' : 'Save'}
+                  </Button>
+                </div>
+                {!keys.data.available && (
+                  <p className="text-[12.5px] text-warning">The server needs KEY_ENCRYPTION_SECRET before it can store a key.</p>
+                )}
+                <p className="text-[12px] text-faint">
+                  Get a key from{' '}
+                  {keys.data.providers.map((item, index) => (
+                    <span key={item.id}>
+                      {index > 0 ? ', ' : ''}
+                      <a className="underline underline-offset-2 hover:text-fg" href={item.keysUrl} target="_blank" rel="noreferrer">
+                        {item.name}
+                      </a>
+                    </span>
+                  ))}
+                  .
+                </p>
+              </form>
+            )}
           </div>
         </section>
 

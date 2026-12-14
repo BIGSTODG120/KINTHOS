@@ -22,9 +22,8 @@ export const aiConfigured = (env: Env) => Boolean(env.FREEBUFF_API_KEY)
 
 const apiBase = (env: Env) => (env.FREEBUFF_API_BASE_URL || FREEBUFF_API_URL).replace(/\/$/, '')
 
-function headers(env: Env): HeadersInit {
-  if (!env.FREEBUFF_API_KEY) throw new AiError('not_configured', 'No API key is configured.', 503)
-  return { authorization: `Bearer ${env.FREEBUFF_API_KEY}`, 'content-type': 'application/json', accept: 'application/json' }
+function headers(key: string): HeadersInit {
+  return { authorization: `Bearer ${key}`, 'content-type': 'application/json', accept: 'application/json' }
 }
 
 export const isModelId = (value: unknown): value is ModelId => MODELS.some((m) => m.id === value)
@@ -74,7 +73,7 @@ async function failure(response: Response): Promise<AiError> {
     /* not JSON */
   }
   const status = response.status
-  if (status === 401) return new AiError('invalid_key', 'The API key is not valid. Update FREEBUFF_API_KEY and try again.', 503)
+  if (status === 401) return new AiError('invalid_key', 'The API key was rejected. Check the key in Settings, or FREEBUFF_API_KEY.', 503)
   if (status === 402) return new AiError('no_credits', 'This app is out of API credits.', 503)
   if (status === 403 && code === 'model_not_allowed') return new AiError('model_not_allowed', 'The API key cannot use this model.', 503)
   if (status === 403) return new AiError('key_disabled', 'The API key is paused or disabled.', 503)
@@ -89,24 +88,30 @@ async function failure(response: Response): Promise<AiError> {
  * streaming, otherwise yields the whole reply once. `signal` aborts the
  * upstream request; the API's own deadline is 270 seconds.
  */
-export async function* complete(env: Env, input: { model: ModelId; messages: ChatMessage[]; signal?: AbortSignal }): AsyncGenerator<string> {
-  const capabilities = await availableModels(env)
-  const stream = capabilities?.get(input.model)?.streaming ?? false
+export async function* complete(
+  env: Env,
+  input: { model: ModelId; messages: ChatMessage[]; signal?: AbortSignal; credentials: { key: string; base: string; member: boolean } },
+): AsyncGenerator<string> {
+  // A member's own provider is assumed to stream: every OpenAI-compatible
+  // provider this app accepts does, and the non-streaming path needs no model
+  // list.
+  const capabilities = input.credentials.member ? null : await availableModels(env)
+  const stream = input.credentials.member ? true : (capabilities?.get(input.model)?.streaming ?? false)
   const timeout = AbortSignal.timeout(240_000)
   const signal = input.signal ? AbortSignal.any([input.signal, timeout]) : timeout
 
   let response: Response
   try {
-    response = await fetch(`${apiBase(env)}/chat/completions`, {
+    response = await fetch(`${input.credentials.member ? input.credentials.base : apiBase(env)}/chat/completions`, {
       method: 'POST',
-      headers: headers(env),
+      headers: headers(input.credentials.key),
       body: JSON.stringify({ model: input.model, messages: input.messages, max_tokens: MAX_OUTPUT_TOKENS, stream }),
       signal,
     })
   } catch (error) {
     if (input.signal?.aborted) return
     if (timeout.aborted) throw new AiError('timeout', 'The model took too long to answer.', 504)
-    throw new AiError('network', 'Could not reach the Freebuff API.', 503)
+    throw new AiError('network', input.credentials.member ? 'Could not reach your API provider.' : 'Could not reach the Freebuff API.', 503)
   }
   if (!response.ok) throw await failure(response)
 

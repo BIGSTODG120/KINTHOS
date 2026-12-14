@@ -33,6 +33,17 @@ const SCHEMA = [
   `CREATE INDEX IF NOT EXISTS messages_conversation ON messages(owner_sub, conversation_id, created_at)`,
   // The daily usage count: replies generated per owner per day.
   `CREATE INDEX IF NOT EXISTS messages_owner_role_created ON messages(owner_sub, role, created_at)`,
+  // A member's own API key, encrypted with KEY_ENCRYPTION_SECRET. The plain
+  // key is never stored and never returned to the browser.
+  `CREATE TABLE IF NOT EXISTS member_keys (
+    owner_sub TEXT PRIMARY KEY,
+    provider TEXT NOT NULL,
+    base_url TEXT NOT NULL,
+    iv TEXT NOT NULL,
+    ciphertext TEXT NOT NULL,
+    last4 TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+  )`,
 ]
 
 const ready = new WeakMap<D1Database, Promise<void>>()

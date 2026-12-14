@@ -44,7 +44,8 @@ export function Chat() {
   const model = conversation?.model ?? newModel
   const mine = turn !== null && (turn.conversationId === (id ?? null) || (id === undefined && turn.conversationId === owned.current))
   const busy = mine && turn.status !== 'error'
-  const ai = me?.capabilities.ai ?? true
+  // The composer opens for the owner's key or the member's own key.
+  const ai = me ? me.capabilities.ai || me.capabilities.memberKey : true
   const limitReached = me ? me.usage.used >= me.usage.limit && !busy : false
 
   const send = useCallback(

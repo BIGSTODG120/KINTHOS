@@ -34,10 +34,22 @@ export interface Me {
   capabilities: {
     /** An API key is configured on the server. Never the key itself. */
     ai: boolean
+    /** This member stored their own provider key. */
+    memberKey: boolean
+    /** Whether the server can encrypt a member key. */
+    keys: 'ok' | 'secret_missing'
     database: boolean
     auth: 'freebuff' | 'development'
   }
   usage: { used: number; limit: number; resetsAt: number }
+}
+
+export interface KeyStatus {
+  /** KEY_ENCRYPTION_SECRET is set, so a member key can be stored. */
+  available: boolean
+  providers: { id: string; name: string; keysUrl: string }[]
+  /** The stored key, without the key itself. */
+  key: { provider: string; last4: string; createdAt: number } | null
 }
 
 /** Server-sent events on POST /api/chat. */

@@ -27,7 +27,9 @@ bun run build   # dist/client and dist/ai_chat/index.js
 bun run typecheck
 ```
 
-Set `FREEBUFF_API_KEY` in `.env` for local work, or in Sites secrets after deploy. It is a FreeBuff key (`fb_live_…`), not an OpenAI key. Only the request format is OpenAI-compatible. Give the key a monthly spend limit.
+Set `FREEBUFF_API_KEY` in `.env` for local work, or in Sites secrets after deploy.
+
+Members can also bring their own OpenAI-compatible key in Settings (OpenAI, Groq, Together, OpenRouter). Each key is checked against the provider, encrypted with AES-GCM under `KEY_ENCRYPTION_SECRET`, and never sent back to the browser. Set that secret to a random string of 32 characters or more (`openssl rand -base64 48`). Without it the app refuses to store a member key and says why. It is a FreeBuff key (`fb_live_…`), not an OpenAI key. Only the request format is OpenAI-compatible. Give the key a monthly spend limit.
 
 ## Routes
 Public: `/`, `/resources`

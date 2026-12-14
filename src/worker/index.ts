@@ -7,6 +7,7 @@ import type { AppContext, Env } from './env'
 import { account } from './routes/account'
 import { chat } from './routes/chat'
 import { conversations } from './routes/conversations'
+import { keys } from './routes/keys'
 
 const app = new Hono<AppContext>()
 
@@ -34,6 +35,7 @@ const api = new Hono<AppContext>()
 api.use('*', requireUser, requireDb)
 api.route('/', account)
 api.route('/conversations', conversations)
+api.route('/keys', keys)
 api.route('/chat', chat)
 app.route('/api', api)
 

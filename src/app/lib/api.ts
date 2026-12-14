@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
-import type { Conversation, Me, Message, ModelInfo } from '../../shared/types'
+import type { Conversation, KeyStatus, Me, Message, ModelInfo } from '../../shared/types'
 
 export class ApiError extends Error {
   constructor(
@@ -51,8 +51,35 @@ export const useMe = () =>
     refetchOnWindowFocus: true,
     // Until an API key is configured, keep checking so the app unlocks on its
     // own once the owner adds one.
-    refetchInterval: (query) => (query.state.data && !query.state.data.capabilities.ai ? 4_000 : false),
+    refetchInterval: (query) => {
+      const data = query.state.data
+      return data && !data.capabilities.ai && !data.capabilities.memberKey ? 4_000 : false
+    },
   })
+export const useKeys = () => useQuery({ queryKey: ['keys'], queryFn: () => api<KeyStatus>('/keys'), staleTime: 10_000 })
+
+export function useSaveKey() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (input: { provider: string; apiKey: string }) => api<KeyStatus>('/keys', { method: 'PUT', json: input }),
+    onSuccess: (data) => {
+      client.setQueryData(['keys'], data)
+      client.invalidateQueries({ queryKey: ['me'] })
+    },
+  })
+}
+
+export function useDeleteKey() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: () => api<KeyStatus>('/keys', { method: 'DELETE' }),
+    onSuccess: (data) => {
+      client.setQueryData(['keys'], data)
+      client.invalidateQueries({ queryKey: ['me'] })
+    },
+  })
+}
+
 export const useModels = () => useQuery({ queryKey: ['models'], queryFn: () => api<{ items: ModelInfo[] }>('/models'), staleTime: 60_000 })
 export const useConversations = () => useQuery({ queryKey: ['conversations'], queryFn: () => api<{ items: Conversation[] }>('/conversations') })
 export const useConversation = (id: string | undefined) =>
