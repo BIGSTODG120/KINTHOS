@@ -134,4 +134,23 @@ describe('who may change the ledger', () => {
     const res = await send(entry, 'PUT', 'https://evil.example')
     expect(res.status).toBe(403)
   })
+
+  it('refuses every request when no admin is listed', async () => {
+    env = { ...env, ADMIN_EMAILS: '' } as Env
+    for (const method of ['GET', 'PUT', 'DELETE']) {
+      const res = await call('/api/admin/reviews', {
+        method,
+        headers: { 'content-type': 'application/json', Origin: 'http://localhost' },
+        body: method === 'PUT' ? JSON.stringify(entry) : undefined,
+      })
+      expect(res.status).toBe(403)
+    }
+    const publicList = (await (await call('/api/resources')).json()) as PublicBody
+    expect(publicList.states).toEqual({})
+  })
+
+  it('does not list a state the ledger knows nothing about', async () => {
+    const body = (await (await call('/api/resources')).json()) as PublicBody
+    expect(body.states.WY).toBeUndefined()
+  })
 })

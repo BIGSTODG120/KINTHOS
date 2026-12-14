@@ -24,9 +24,9 @@ export function Logo({ className, size = 28, to = '/app' }: { className?: string
  * The brand mark: the whole KINTHOS logo in a square, the same image as the
  * home screen icon. It is not cropped, so the wordmark stays readable.
  */
-export function Mark({ size = 28, className }: { size?: number; className?: string }) {
+export function Mark({ size = 36, className }: { size?: number; className?: string }) {
   return (
-    <span className={cx('block shrink-0 overflow-hidden rounded-[9px] bg-ink ring-1 ring-white/10', className)} style={{ width: size, height: size }} aria-hidden>
+    <span className={cx('block shrink-0 overflow-hidden rounded-[11px] bg-ink ring-1 ring-white/10', className)} style={{ width: size, height: size }} aria-hidden>
       <img src="/icons/apple-touch-icon-180.png" alt="" className="size-full object-contain" />
     </span>
   )
