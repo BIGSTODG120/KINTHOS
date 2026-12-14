@@ -79,7 +79,7 @@ export const useHistory = (id: string, enabled: boolean) =>
 
 export const useLedger = () => useQuery({ queryKey: ['ledger'], queryFn: () => api<{ items: LedgerEntry[] }>('/admin/reviews'), retry: false })
 export const usePublicResources = () =>
-  useQuery({ queryKey: ['resources'], queryFn: () => api<PublicResources>('/resources'), staleTime: 60_000, retry: 1 })
+  useQuery({ queryKey: ['resources'], queryFn: () => api<PublicResources>('/resources'), staleTime: 10_000, refetchOnWindowFocus: true, retry: 1 })
 
 export const useKeys = () => useQuery({ queryKey: ['keys'], queryFn: () => api<KeyStatus>('/keys'), staleTime: 10_000 })
 

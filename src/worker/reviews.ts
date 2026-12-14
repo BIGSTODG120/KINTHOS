@@ -74,7 +74,9 @@ export function publicResources(app: Hono<AppContext>) {
       if (row.scope === 'US') continue
       ;(states[row.scope] ??= []).push(row)
     }
-    c.header('Cache-Control', 'public, max-age=60')
+    // A removed or corrected crisis number must not sit in a cache. The list is
+    // small, so always answer from the database.
+    c.header('Cache-Control', 'no-store')
     return c.json({ national, states, lastReview: rows.reduce((latest, r) => (r.reviewed > latest ? r.reviewed : latest), REVIEWED_ON) })
   })
 

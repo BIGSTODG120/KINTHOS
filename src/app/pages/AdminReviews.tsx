@@ -4,7 +4,7 @@ import { Link } from 'react-router'
 
 import { STATES } from '../../shared/states'
 import type { LedgerEntry } from '../../shared/types'
-import { Badge, Button, Input, useToast } from '../components/ui'
+import { Badge, Button, ConfirmDialog, Input, useToast } from '../components/ui'
 import { api, useCloseReport, useHistory, useLedger, useReports } from '../lib/api'
 
 const empty = { scope: 'US', name: '', what: '', url: '', phone: '', text: '', hours: '', reviewer: '' }
@@ -27,6 +27,7 @@ export function AdminReviews() {
   const ledger = useLedger()
   const reports = useReports()
   const closeReport = useCloseReport()
+  const [confirming, setConfirming] = useState<LedgerEntry | null>(null)
   const [form, setForm] = useState(empty)
   const [editing, setEditing] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -59,6 +60,7 @@ export function AdminReviews() {
     try {
       await api(`/admin/reviews/${entry.id}`, { method: 'DELETE' })
       toast('Entry removed from the public list')
+      setConfirming(null)
       await ledger.refetch()
     } catch (error) {
       toast(error instanceof Error ? error.message : 'Could not remove the entry', 'danger')
@@ -167,7 +169,7 @@ export function AdminReviews() {
         </p>
         <ul className="mt-3 divide-y divide-line rounded-card bg-surface shadow-card">
           {(ledger.data?.items ?? []).map((entry) => (
-            <LedgerRow key={entry.id} entry={entry} onEdit={() => startEdit(entry)} onRetire={() => retire(entry)} />
+            <LedgerRow key={entry.id} entry={entry} onEdit={() => startEdit(entry)} onRetire={() => setConfirming(entry)} />
           ))}
           {ledger.data && ledger.data.items.length === 0 && (
             <li className="flex items-center gap-2 px-4 py-4 text-[13px] text-faint">
@@ -176,6 +178,15 @@ export function AdminReviews() {
           )}
         </ul>
         {ledger.error && <p className="mt-3 text-[13px] text-warning">{ledger.error instanceof Error ? ledger.error.message : 'Could not load the ledger.'}</p>}
+
+        <ConfirmDialog
+          open={Boolean(confirming)}
+          onClose={() => setConfirming(null)}
+          title="Remove this entry?"
+          description={confirming ? `${confirming.name} leaves the public list at once. The record stays in the ledger so its history is kept.` : ''}
+          confirmLabel="Remove"
+          onConfirm={() => confirming && void retire(confirming)}
+        />
       </div>
     </div>
   )
@@ -206,9 +217,11 @@ function LedgerRow({ entry, onEdit, onRetire }: { entry: LedgerEntry; onEdit: ()
         >
           History
         </button>
-        <button type="button" onClick={onEdit} className="inline-flex h-8 items-center rounded-tile px-2 text-[13px] font-medium text-muted hover:bg-surface-2 hover:text-fg">
-          Edit
-        </button>
+        {!entry.retired && (
+          <button type="button" onClick={onEdit} className="inline-flex h-8 items-center rounded-tile px-2 text-[13px] font-medium text-muted hover:bg-surface-2 hover:text-fg">
+            Edit
+          </button>
+        )}
         {!entry.retired && (
           <button type="button" onClick={onRetire} className="inline-flex h-8 items-center gap-1 rounded-tile px-2 text-[13px] font-medium text-muted hover:bg-surface-2 hover:text-warning" aria-label={`Remove ${entry.name}`}>
             <Trash2 className="size-3.5" />
