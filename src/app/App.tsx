@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
 
+import { OfflineHelp } from './components/Offline'
 import { Shell } from './components/Shell'
 import { Spinner, ToastProvider } from './components/ui'
 import { ApiError, useMe } from './lib/api'
@@ -42,6 +43,8 @@ export function App() {
     <QueryClientProvider client={client}>
       <ToastProvider>
         <BrowserRouter>
+          {/* Above every route: 988 and 911 work with no network. */}
+          <OfflineHelp />
           <Routes>
             {/* Public: the explanation, resources and crisis help. */}
             <Route path="/" element={<Landing />} />
