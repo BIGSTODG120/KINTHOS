@@ -50,7 +50,8 @@ export interface Me {
 
 export interface PublicResources {
   national: Resource[]
-  states: Record<string, Resource[]>
+  /** State rows carry the person who checked them, so the page can name them. */
+  states: Record<string, (Resource & { reviewer?: string })[]>
   lastReview: string
 }
 

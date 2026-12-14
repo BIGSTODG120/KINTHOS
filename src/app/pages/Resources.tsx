@@ -64,6 +64,7 @@ export function Resources() {
                     <h2 className="text-[16.5px] font-semibold">{r.name}</h2>
                     <p className="mt-1.5 text-[14px] leading-relaxed text-muted">{r.what}</p>
                     <p className="mt-2 text-[13px] text-faint">{r.hours}</p>
+                    {r.reviewer && <p className="mt-1 text-[12px] text-faint">Checked by {r.reviewer} on {r.reviewed}</p>}
                     <ResourceActions resource={r} />
                   </li>
                 ))}
