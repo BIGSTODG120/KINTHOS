@@ -2,7 +2,7 @@ import { ArrowLeft, Check, ExternalLink, LifeBuoy, Phone, MessageSquare } from '
 import { useState } from 'react'
 import { Link } from 'react-router'
 
-import { NATIONAL_RESOURCES, REVIEWED_ON, stateResources } from '../../shared/resources'
+import { NATIONAL_RESOURCES, REVIEWED_ON, stateResources, type Resource } from '../../shared/resources'
 import { STATES, stateName } from '../../shared/states'
 import { Logo } from '../components/Shell'
 import { usePublicResources } from '../lib/api'
@@ -16,7 +16,7 @@ export function Resources() {
   // shows the bundled copy and says which one it is showing.
   const live = remote.data
   const national = live?.national.length ? live.national : NATIONAL_RESOURCES
-  const local = code ? (live ? (live.states[code] ?? []) : stateResources(code)) : []
+  const local: (Resource & { reviewer?: string })[] = code ? (live ? (live.states[code] ?? []) : stateResources(code)) : []
   const label = code ? stateName(code) : ''
   const lastReview = live?.lastReview ?? REVIEWED_ON
 
