@@ -38,6 +38,7 @@ beforeEach(() => {
 })
 
 const call = (path: string, init: RequestInit = {}) => app.fetch(new Request(`http://localhost${path}`, init), env, {} as ExecutionContext)
+
 const send = (body: unknown, method = 'PUT', origin = 'http://localhost') =>
   call('/api/admin/reviews', { method, headers: { 'content-type': 'application/json', Origin: origin }, body: JSON.stringify(body) })
 
@@ -164,6 +165,35 @@ describe('reporting a problem', () => {
     expect(closed.status).toBe(200)
     const after = (await (await call('/api/admin/reviews/reports')).json()) as { items: unknown[] }
     expect(after.items).toHaveLength(0)
+  })
+
+  it('stops after 20 reports a day across every entry', async () => {
+    await call('/api/resources')
+    for (let i = 0; i < 20; i++) {
+      const res = await report({ id: 'national-988', reason: 'wrong_hours', details: `filler ${i}` })
+      expect(res.status).toBe(201)
+    }
+    // A different entry cannot get around the cap.
+    const blocked = await report({ id: 'national-nami', reason: 'closed', details: 'after the cap' })
+    expect(blocked.status).toBe(429)
+    expect(((await blocked.json()) as { error: string }).error).toBe('too_many')
+
+    const list = (await (await call('/api/admin/reviews/reports')).json()) as { items: unknown[] }
+    expect(list.items).toHaveLength(20)
+  })
+
+  it('shows the earlier value through the history route', async () => {
+    const created = await send(entry)
+    const { id } = (await created.json()) as { id: string }
+    const empty = (await (await call(`/api/admin/reviews/${id}/history`)).json()) as { items: unknown[] }
+    expect(empty.items).toEqual([])
+
+    await send({ ...entry, id, phone: '919-555-0199' })
+    await send({ ...entry, id, phone: '919-555-0111' })
+    const history = (await (await call(`/api/admin/reviews/${id}/history`)).json()) as { items: { name: string; reviewer: string; reviewed_on: string }[] }
+    expect(history.items).toHaveLength(2)
+    expect(history.items[0]).toMatchObject({ name: entry.name, reviewer: entry.reviewer })
+    expect(history.items[0].reviewed_on).toBe(today())
   })
 
   it('keeps the old value when an entry is edited', async () => {

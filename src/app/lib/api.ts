@@ -68,6 +68,15 @@ export const useCloseReport = () => {
 export const useReportResource = () =>
   useMutation({ mutationFn: (input: { id: string; reason: string; details: string }) => api('/resources/report', { method: 'POST', json: input }) })
 
+export type HistoryRow = { id: string; name: string; url: string; reviewer: string; reviewed_on: string; changed_at: number }
+export const useHistory = (id: string, enabled: boolean) =>
+  useQuery({
+    queryKey: ['history', id],
+    queryFn: () => api<{ items: HistoryRow[] }>(`/admin/reviews/${id}/history`),
+    enabled,
+    retry: false,
+  })
+
 export const useLedger = () => useQuery({ queryKey: ['ledger'], queryFn: () => api<{ items: LedgerEntry[] }>('/admin/reviews'), retry: false })
 export const usePublicResources = () =>
   useQuery({ queryKey: ['resources'], queryFn: () => api<PublicResources>('/resources'), staleTime: 60_000, retry: 1 })

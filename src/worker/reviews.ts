@@ -108,8 +108,10 @@ export function publicResources(app: Hono<AppContext>) {
       .first<{ n: number }>()
     if (Number(same?.n ?? 0) > 0) return c.json({ ok: true, duplicate: true })
 
-    const cap = await db.prepare(`SELECT COUNT(*) AS n FROM resource_reports WHERE resource_id = ? AND created_at > ?`).bind(resourceId, dayAgo).first<{ n: number }>()
-    if (Number(cap?.n ?? 0) >= 20) return c.json({ error: 'too_many', message: 'This entry has enough reports for today. A reviewer will see them.' }, 429)
+    // One cap for the whole app, so a script cannot fill the queue by walking
+    // from entry to entry.
+    const cap = await db.prepare(`SELECT COUNT(*) AS n FROM resource_reports WHERE created_at > ?`).bind(dayAgo).first<{ n: number }>()
+    if (Number(cap?.n ?? 0) >= 20) return c.json({ error: 'too_many', message: 'The report queue is full for today. A reviewer will see what arrived.' }, 429)
 
     await db.prepare(`INSERT INTO resource_reports (id, resource_id, reason, details, created_at) VALUES (?, ?, ?, ?, ?)`).bind(id(), resourceId, reason, details, now()).run()
     return c.json({ ok: true }, 201)
@@ -195,6 +197,15 @@ adminReviews.patch('/reports/:id', async (c) => {
   const result = await c.get('db').prepare(`UPDATE resource_reports SET status = 'closed' WHERE id = ?`).bind(c.req.param('id')).run()
   if (!result.meta.changes) return c.json({ error: 'not_found' }, 404)
   return privateJson(c, { ok: true })
+})
+
+adminReviews.get('/:id/history', async (c) => {
+  const rows = await c
+    .get('db')
+    .prepare(`SELECT id, name, url, reviewer, reviewed_on, changed_at FROM resource_review_history WHERE resource_id = ? ORDER BY changed_at DESC LIMIT 5`)
+    .bind(c.req.param('id'))
+    .all()
+  return privateJson(c, { items: rows.results })
 })
 
 adminReviews.delete('/:id', async (c) => {

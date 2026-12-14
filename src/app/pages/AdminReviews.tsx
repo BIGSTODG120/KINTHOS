@@ -5,7 +5,7 @@ import { Link } from 'react-router'
 import { STATES } from '../../shared/states'
 import type { LedgerEntry } from '../../shared/types'
 import { Badge, Button, Input, useToast } from '../components/ui'
-import { api, useCloseReport, useLedger, useReports } from '../lib/api'
+import { api, useCloseReport, useHistory, useLedger, useReports } from '../lib/api'
 
 const empty = { scope: 'US', name: '', what: '', url: '', phone: '', text: '', hours: '', reviewer: '' }
 
@@ -167,25 +167,7 @@ export function AdminReviews() {
         </p>
         <ul className="mt-3 divide-y divide-line rounded-card bg-surface shadow-card">
           {(ledger.data?.items ?? []).map((entry) => (
-            <li key={entry.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-[13.5px] font-medium">{entry.name}</span>
-                <span className="mt-0.5 block text-[12px] text-faint">
-                  {entry.scope} · checked by {entry.reviewer} · {entry.reviewed}
-                </span>
-              </span>
-              {entry.retired && <Badge tone="neutral">Removed</Badge>}
-              {!entry.retired && isDue(entry.reviewed) && <Badge tone="warning">Recheck</Badge>}
-              {!entry.retired && <Badge tone="success">Live</Badge>}
-              <button type="button" onClick={() => startEdit(entry)} className="inline-flex h-8 items-center rounded-tile px-2 text-[13px] font-medium text-muted hover:bg-surface-2 hover:text-fg">
-                Edit
-              </button>
-              {!entry.retired && (
-                <button type="button" onClick={() => retire(entry)} className="inline-flex h-8 items-center gap-1 rounded-tile px-2 text-[13px] font-medium text-muted hover:bg-surface-2 hover:text-warning" aria-label={`Remove ${entry.name}`}>
-                  <Trash2 className="size-3.5" />
-                </button>
-              )}
-            </li>
+            <LedgerRow key={entry.id} entry={entry} onEdit={() => startEdit(entry)} onRetire={() => retire(entry)} />
           ))}
           {ledger.data && ledger.data.items.length === 0 && (
             <li className="flex items-center gap-2 px-4 py-4 text-[13px] text-faint">
@@ -196,5 +178,58 @@ export function AdminReviews() {
         {ledger.error && <p className="mt-3 text-[13px] text-warning">{ledger.error instanceof Error ? ledger.error.message : 'Could not load the ledger.'}</p>}
       </div>
     </div>
+  )
+}
+
+/** One ledger row, with the last five saved values behind a toggle. */
+function LedgerRow({ entry, onEdit, onRetire }: { entry: LedgerEntry; onEdit: () => void; onRetire: () => void }) {
+  const [open, setOpen] = useState(false)
+  const history = useHistory(entry.id, open)
+  const rows = history.data?.items ?? []
+  return (
+    <li className="px-4 py-3">
+      <div className="flex flex-wrap items-center gap-3">
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-[13.5px] font-medium">{entry.name}</span>
+          <span className="mt-0.5 block text-[12px] text-faint">
+            {entry.scope} · checked by {entry.reviewer} · {entry.reviewed}
+          </span>
+        </span>
+        {entry.retired && <Badge tone="neutral">Removed</Badge>}
+        {!entry.retired && isDue(entry.reviewed) && <Badge tone="warning">Recheck</Badge>}
+        {!entry.retired && <Badge tone="success">Live</Badge>}
+        <button
+          type="button"
+          onClick={() => setOpen((value) => !value)}
+          aria-expanded={open}
+          className="inline-flex h-8 items-center rounded-tile px-2 text-[13px] font-medium text-muted hover:bg-surface-2 hover:text-fg"
+        >
+          History
+        </button>
+        <button type="button" onClick={onEdit} className="inline-flex h-8 items-center rounded-tile px-2 text-[13px] font-medium text-muted hover:bg-surface-2 hover:text-fg">
+          Edit
+        </button>
+        {!entry.retired && (
+          <button type="button" onClick={onRetire} className="inline-flex h-8 items-center gap-1 rounded-tile px-2 text-[13px] font-medium text-muted hover:bg-surface-2 hover:text-warning" aria-label={`Remove ${entry.name}`}>
+            <Trash2 className="size-3.5" />
+          </button>
+        )}
+      </div>
+      {open && (
+        <div className="mt-2 rounded-tile bg-surface-2/60 px-3 py-2">
+          {history.isLoading && <p className="text-[12.5px] text-faint">Loading history…</p>}
+          {!history.isLoading && rows.length === 0 && <p className="text-[12.5px] text-faint">No earlier value. This entry has not been edited since it was added.</p>}
+          {rows.length > 0 && (
+            <ul className="space-y-1.5">
+              {rows.map((row) => (
+                <li key={row.id} className="text-[12.5px] leading-snug text-muted">
+                  <span className="text-faint">{new Date(row.changed_at).toISOString().slice(0, 10)}</span> · {row.name} · checked by {row.reviewer} on {row.reviewed_on}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+    </li>
   )
 }
