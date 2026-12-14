@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
-import type { Conversation, KeyStatus, Me, Message, ModelInfo } from '../../shared/types'
+import type { Conversation, KeyStatus, LedgerEntry, Me, Message, ModelInfo, PublicResources } from '../../shared/types'
 
 export class ApiError extends Error {
   constructor(
@@ -56,6 +56,10 @@ export const useMe = () =>
       return data && !data.capabilities.ai && !data.capabilities.memberKey ? 4_000 : false
     },
   })
+export const useLedger = () => useQuery({ queryKey: ['ledger'], queryFn: () => api<{ items: LedgerEntry[] }>('/admin/reviews'), retry: false })
+export const usePublicResources = () =>
+  useQuery({ queryKey: ['resources'], queryFn: () => api<PublicResources>('/resources'), staleTime: 60_000, retry: 1 })
+
 export const useKeys = () => useQuery({ queryKey: ['keys'], queryFn: () => api<KeyStatus>('/keys'), staleTime: 10_000 })
 
 export function useSaveKey() {

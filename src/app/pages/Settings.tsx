@@ -1,6 +1,6 @@
 import { ArrowUpRight } from 'lucide-react'
 import { useState } from 'react'
-import { useNavigate } from 'react-router'
+import { Link, useNavigate } from 'react-router'
 
 import { DAILY_MESSAGE_LIMIT, FREEBUFF_API_KEYS_URL } from '../../shared/config'
 import { Avatar, Badge, Button, ConfirmDialog, useToast } from '../components/ui'
@@ -74,6 +74,21 @@ export function Settings() {
             </div>
           </div>
         </section>
+
+        {me.capabilities.admin && (
+          <section className="mt-8">
+            <h2 className="text-[13.5px] font-semibold">Resource ledger</h2>
+            <div className="mt-3 flex items-center justify-between gap-4 rounded-card bg-surface p-4 shadow-card">
+              <div>
+                <p className="text-[13.5px] font-medium">Add and re-date state entries</p>
+                <p className="mt-0.5 text-[12.5px] text-faint">Every save stamps today’s date and your name.</p>
+              </div>
+              <Link to="/admin/reviews" className="inline-flex h-9 items-center rounded-tile bg-surface-2 px-3 text-[13px] font-medium text-fg hover:bg-raised">
+                Open
+              </Link>
+            </div>
+          </section>
+        )}
 
         <section className="mt-8">
           <h2 className="text-[13.5px] font-semibold">Your API key</h2>

@@ -4,6 +4,7 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
 import { Shell } from './components/Shell'
 import { Spinner, ToastProvider } from './components/ui'
 import { ApiError, useMe } from './lib/api'
+import { AdminReviews } from './pages/AdminReviews'
 import { Chat } from './pages/Chat'
 import { Landing } from './pages/Landing'
 import { Resources } from './pages/Resources'
@@ -29,6 +30,7 @@ function Gate() {
         <Route path="app" element={<Chat />} />
         <Route path="c/:id" element={<Chat />} />
         <Route path="settings" element={<Settings />} />
+        <Route path="admin/reviews" element={<AdminReviews />} />
       </Route>
       <Route path="*" element={<Navigate to="/app" replace />} />
     </Routes>

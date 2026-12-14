@@ -4,6 +4,7 @@ import { DAILY_MESSAGE_LIMIT, MODELS } from '../../shared/config'
 import type { Me, ModelInfo } from '../../shared/types'
 import { aiConfigured, availableModels } from '../ai'
 import { getMemberKey, keysAvailable } from '../keys'
+import { isAdmin } from '../reviews'
 import { authMode, privateJson } from '../auth'
 import { now, repliesToday, utcDay } from '../db'
 import type { AppContext } from '../env'
@@ -25,6 +26,7 @@ account.get('/me', async (c) => {
       ai: aiConfigured(c.env),
       memberKey: Boolean(await getMemberKey(db, user.sub)),
       keys: keysAvailable(c.env) ? 'ok' : 'secret_missing',
+      admin: isAdmin(c.env, user, c.req.raw),
       database: true,
       auth: mode === 'freebuff' ? 'freebuff' : 'development',
     },

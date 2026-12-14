@@ -17,6 +17,9 @@ export interface Env {
   // Encrypts member API keys at rest. 32 characters or more. Without it the
   // app refuses to store a member key and keeps using the FreeBuff key.
   KEY_ENCRYPTION_SECRET?: string
+  // Comma-separated emails allowed to change the resource ledger. Locally the
+  // word dev-user also works.
+  ADMIN_EMAILS?: string
   // Injected on deploy once Sign in with Freebuff is enabled (sites_enable_auth).
   FREEBUFF_CLIENT_ID?: string
   FREEBUFF_ISSUER?: string

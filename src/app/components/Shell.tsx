@@ -21,19 +21,13 @@ export function Logo({ className, size = 28, to = '/app' }: { className?: string
 }
 
 /**
- * The brand mark: a square crop of the owner-supplied KINTHOS artwork. The
- * master file is raster (1536 x 1024), so this crops it instead of redrawing
- * it. Nothing about the artwork is changed.
+ * The brand mark: the whole KINTHOS logo in a square, the same image as the
+ * home screen icon. It is not cropped, so the wordmark stays readable.
  */
 export function Mark({ size = 28, className }: { size?: number; className?: string }) {
   return (
-    <span className={cx('relative block shrink-0 overflow-hidden rounded-[9px] bg-ink ring-1 ring-white/10', className)} style={{ width: size, height: size }} aria-hidden>
-      <img
-        src="/brand/kinthos-master.webp"
-        alt=""
-        className="absolute max-w-none"
-        style={{ width: size * 3.49, height: 'auto', left: -size * 1.16, top: -size * 0.273 }}
-      />
+    <span className={cx('block shrink-0 overflow-hidden rounded-[9px] bg-ink ring-1 ring-white/10', className)} style={{ width: size, height: size }} aria-hidden>
+      <img src="/icons/apple-touch-icon-180.png" alt="" className="size-full object-contain" />
     </span>
   )
 }

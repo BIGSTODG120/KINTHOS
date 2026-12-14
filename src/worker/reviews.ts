@@ -1,0 +1,139 @@
+// The resource ledger: every published state or national entry carries a
+// reviewer and the date it was checked. Rows are never edited silently in
+// public: an admin changes a row through /api/admin/reviews and the date and
+// reviewer move with it.
+//
+// The table starts empty. On the first public read it is seeded with the four
+// national entries that live in the bundle, so the public list and the ledger
+// do not drift apart.
+
+import { Hono } from 'hono'
+
+import { NATIONAL_RESOURCES, REVIEWED_ON, type Resource } from '../shared/resources'
+import { STATES } from '../shared/states'
+import { authMode, privateJson } from './auth'
+import { ensureSchema, id, now } from './db'
+import type { AppContext, Env } from './env'
+
+type Row = Record<string, unknown>
+
+const toResource = (r: Row): Resource & { scope: string; reviewer: string } => ({
+  id: String(r.id),
+  name: String(r.name),
+  what: String(r.what),
+  url: String(r.url),
+  phone: (r.phone as string | null) ?? undefined,
+  text: (r.text as string | null) ?? undefined,
+  hours: String(r.hours),
+  reviewed: String(r.reviewed_on),
+  scope: String(r.scope),
+  reviewer: String(r.reviewer),
+})
+
+const isScope = (value: string) => value === 'US' || STATES.some((s) => s.code === value)
+
+/** ADMIN_EMAILS is a comma-separated list. In development the local user's sub may be listed. */
+export function isAdmin(env: Env, user: { sub: string; email?: string }, request: Request): boolean {
+  const listed = (env.ADMIN_EMAILS ?? '')
+    .split(',')
+    .map((item) => item.trim().toLowerCase())
+    .filter(Boolean)
+  if (!listed.length) return false
+  const email = user.email?.toLowerCase()
+  if (email && listed.includes(email)) return true
+  // Only the loopback development user can pass by sub, so a deployed app
+  // cannot be entered by guessing a name.
+  return authMode(env, request) === 'development' && user.sub === 'dev-user' && listed.includes('dev-user')
+}
+
+async function seed(db: D1Database): Promise<void> {
+  const row = await db.prepare(`SELECT COUNT(*) AS n FROM resource_reviews`).first<{ n: number }>()
+  if (Number(row?.n ?? 0) > 0) return
+  await db.batch(
+    NATIONAL_RESOURCES.map((r) =>
+      db
+        .prepare(`INSERT OR IGNORE INTO resource_reviews (id, scope, name, what, url, phone, text, hours, reviewer, reviewed_on, created_at) VALUES (?, 'US', ?, ?, ?, ?, ?, ?, 'KINTHOS', ?, ?)`)
+        .bind(`national-${r.id}`, r.name, r.what, r.url, r.phone ?? null, r.text ?? null, r.hours, r.reviewed, now()),
+    ),
+  )
+}
+
+/** Public: published entries only, grouped for the resources page. No sign in. */
+export function publicResources(app: Hono<AppContext>) {
+  app.get('/api/resources', async (c) => {
+    const db = c.env.DB
+    if (!db) return c.json({ error: 'database_missing', message: 'No database is attached yet.' }, 503)
+    // This route is public, so it does not pass through requireDb.
+    await ensureSchema(db)
+    await seed(db)
+    const rows = (await db.prepare(`SELECT * FROM resource_reviews WHERE retired = 0 ORDER BY scope, name`).all()).results.map((r) => toResource(r as Row))
+    const national = rows.filter((r) => r.scope === 'US')
+    const states: Record<string, Resource[]> = {}
+    for (const row of rows) {
+      if (row.scope === 'US') continue
+      ;(states[row.scope] ??= []).push(row)
+    }
+    c.header('Cache-Control', 'public, max-age=60')
+    return c.json({ national, states, lastReview: rows.reduce((latest, r) => (r.reviewed > latest ? r.reviewed : latest), REVIEWED_ON) })
+  })
+}
+
+export const adminReviews = new Hono<AppContext>()
+
+adminReviews.use('*', async (c, next) => {
+  if (!isAdmin(c.env, c.get('user'), c.req.raw)) {
+    return c.json({ error: 'forbidden', message: 'Only a reviewer can change the ledger.' }, 403)
+  }
+  await next()
+})
+
+adminReviews.get('/', async (c) => {
+  const rows = (await c.get('db').prepare(`SELECT * FROM resource_reviews ORDER BY scope, name`).all()).results.map((r) => ({ ...toResource(r as Row), retired: Boolean((r as Row).retired) }))
+  return privateJson(c, { items: rows })
+})
+
+adminReviews.put('/', async (c) => {
+  const body = (await c.req.json<Record<string, unknown>>().catch(() => ({}))) as Record<string, unknown>
+  const text = (key: string) => (typeof body[key] === 'string' ? (body[key] as string).trim() : '')
+  const scope = text('scope')
+  const name = text('name')
+  const what = text('what')
+  const url = text('url')
+  const hours = text('hours')
+  const reviewer = text('reviewer')
+  const phone = text('phone')
+  const sms = text('text')
+
+  if (!isScope(scope)) return c.json({ error: 'scope', message: 'Choose a state or US.' }, 400)
+  if (name.length < 2 || name.length > 120) return c.json({ error: 'name', message: 'Add a name, up to 120 characters.' }, 400)
+  if (what.length < 10 || what.length > 600) return c.json({ error: 'what', message: 'Say what the service does in 10 to 600 characters.' }, 400)
+  if (!/^https:\/\/\S+$/.test(url)) return c.json({ error: 'url', message: 'The official site must start with https://.' }, 400)
+  if (hours.length < 3) return c.json({ error: 'hours', message: 'Add the hours you saw on the official page.' }, 400)
+  if (reviewer.length < 2) return c.json({ error: 'reviewer', message: 'Add the name of the person who checked this.' }, 400)
+  if (phone && !/^[0-9+()\-. ]{3,20}$/.test(phone)) return c.json({ error: 'phone', message: 'That phone number looks wrong.' }, 400)
+  if (sms && !/^[0-9]{3,10}$/.test(sms)) return c.json({ error: 'text', message: 'A text number is digits only, for example 838255.' }, 400)
+
+  const db = c.get('db')
+  const existing = typeof body.id === 'string' ? body.id : ''
+  const reviewedOn = new Date().toISOString().slice(0, 10)
+  if (existing) {
+    const updated = await db
+      .prepare(`UPDATE resource_reviews SET scope = ?, name = ?, what = ?, url = ?, phone = ?, text = ?, hours = ?, reviewer = ?, reviewed_on = ? WHERE id = ?`)
+      .bind(scope, name, what, url, phone || null, sms || null, hours, reviewer, reviewedOn, existing)
+      .run()
+    if (!updated.meta.changes) return c.json({ error: 'not_found', message: 'That entry no longer exists.' }, 404)
+    return privateJson(c, { id: existing })
+  }
+  const rowId = id()
+  await db
+    .prepare(`INSERT INTO resource_reviews (id, scope, name, what, url, phone, text, hours, reviewer, reviewed_on, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+    .bind(rowId, scope, name, what, url, phone || null, sms || null, hours, reviewer, reviewedOn, now())
+    .run()
+  return privateJson(c, { id: rowId })
+})
+
+adminReviews.delete('/:id', async (c) => {
+  const result = await c.get('db').prepare(`UPDATE resource_reviews SET retired = 1 WHERE id = ?`).bind(c.req.param('id')).run()
+  if (!result.meta.changes) return c.json({ error: 'not_found', message: 'That entry no longer exists.' }, 404)
+  return privateJson(c, { ok: true })
+})

@@ -8,6 +8,7 @@ import { account } from './routes/account'
 import { chat } from './routes/chat'
 import { conversations } from './routes/conversations'
 import { keys } from './routes/keys'
+import { adminReviews, publicResources } from './reviews'
 
 const app = new Hono<AppContext>()
 
@@ -30,12 +31,16 @@ app.get('/api/auth/status', (c) => {
   return c.json({ mode: authMode(c.env, c.req.raw), database: Boolean(c.env.DB), ai: aiConfigured(c.env) })
 })
 app.get('/api/health', (c) => c.json({ ok: true }))
+// Public ledger: no sign in, because a crisis number must never sit behind a
+// login form.
+publicResources(app)
 
 const api = new Hono<AppContext>()
 api.use('*', requireUser, requireDb)
 api.route('/', account)
 api.route('/conversations', conversations)
 api.route('/keys', keys)
+api.route('/admin/reviews', adminReviews)
 api.route('/chat', chat)
 app.route('/api', api)
 

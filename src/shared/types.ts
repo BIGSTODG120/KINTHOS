@@ -1,5 +1,7 @@
 // Types shared by the Worker (src/worker) and the app (src/app).
 
+import type { Resource } from './resources'
+
 export type Role = 'user' | 'assistant'
 
 export interface Conversation {
@@ -38,10 +40,24 @@ export interface Me {
     memberKey: boolean
     /** Whether the server can encrypt a member key. */
     keys: 'ok' | 'secret_missing'
+    /** This member can add entries to the public resource ledger. */
+    admin: boolean
     database: boolean
     auth: 'freebuff' | 'development'
   }
   usage: { used: number; limit: number; resetsAt: number }
+}
+
+export interface PublicResources {
+  national: Resource[]
+  states: Record<string, Resource[]>
+  lastReview: string
+}
+
+export interface LedgerEntry extends Resource {
+  scope: string
+  reviewer: string
+  retired: boolean
 }
 
 export interface KeyStatus {

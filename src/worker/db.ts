@@ -44,6 +44,23 @@ const SCHEMA = [
     last4 TEXT NOT NULL,
     created_at INTEGER NOT NULL
   )`,
+  // The public resource ledger: one row per reviewed entry, with the person
+  // and date that checked it. Seeded from NATIONAL_RESOURCES on first read.
+  `CREATE TABLE IF NOT EXISTS resource_reviews (
+    id TEXT PRIMARY KEY,
+    scope TEXT NOT NULL,
+    name TEXT NOT NULL,
+    what TEXT NOT NULL,
+    url TEXT NOT NULL,
+    phone TEXT,
+    text TEXT,
+    hours TEXT NOT NULL,
+    reviewer TEXT NOT NULL,
+    reviewed_on TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    retired INTEGER NOT NULL DEFAULT 0
+  )`,
+  `CREATE INDEX IF NOT EXISTS resource_reviews_scope ON resource_reviews(scope, retired)`,
 ]
 
 const ready = new WeakMap<D1Database, Promise<void>>()

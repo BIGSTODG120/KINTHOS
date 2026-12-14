@@ -5,13 +5,20 @@ import { Link } from 'react-router'
 import { NATIONAL_RESOURCES, REVIEWED_ON, stateResources } from '../../shared/resources'
 import { STATES, stateName } from '../../shared/states'
 import { Logo } from '../components/Shell'
+import { usePublicResources } from '../lib/api'
 
 // Public. No sign in, because someone in a bad moment should not have to make
 // an account to read a phone number. Every entry carries its review date.
 export function Resources() {
   const [code, setCode] = useState('')
-  const local = stateResources(code)
+  const remote = usePublicResources()
+  // The ledger is the source of truth. Before it answers, or offline, the page
+  // shows the bundled copy and says which one it is showing.
+  const live = remote.data
+  const national = live?.national.length ? live.national : NATIONAL_RESOURCES
+  const local = code ? (live ? (live.states[code] ?? []) : stateResources(code)) : []
   const label = code ? stateName(code) : ''
+  const lastReview = live?.lastReview ?? REVIEWED_ON
 
   return (
     <div className="min-h-dvh">
@@ -45,7 +52,7 @@ export function Resources() {
               ))}
             </select>
           </label>
-          <p className="text-[12.5px] text-faint sm:pb-3">Last review: {REVIEWED_ON}</p>
+          <p className="text-[12.5px] text-faint sm:pb-3">Last review: {lastReview}</p>
         </div>
 
         {code && (
@@ -75,8 +82,13 @@ export function Resources() {
         )}
 
         <h2 className="mt-10 text-[13px] font-semibold uppercase tracking-[0.16em] text-faint">National, works anywhere in the US</h2>
+        {!live && (
+          <p className="mt-2 text-[12.5px] text-faint">
+            {remote.isLoading ? 'Loading the reviewed list…' : 'The reviewed list is offline. Showing the copy bundled with the app.'}
+          </p>
+        )}
         <ul className="mt-4 space-y-3">
-          {NATIONAL_RESOURCES.map((r) => (
+          {national.map((r) => (
             <li key={r.id} className="rounded-card border border-line bg-surface p-5">
               <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <h3 className="text-[16.5px] font-semibold">{r.name}</h3>
