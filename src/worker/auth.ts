@@ -13,8 +13,9 @@ const LOOPBACK = new Set(['localhost', '127.0.0.1', '[::1]'])
 // app without Sign in with Freebuff answers nobody.
 export const DEV_USER: FreebuffUser = {
   sub: 'dev-user',
-  name: 'Alex Morgan',
-  email: 'alex@example.com',
+  // No invented person: the local user is labeled as a development user.
+  name: 'Local development user',
+  email: '',
   email_verified: true,
 }
 
