@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
-import type { Conversation, KeyStatus, LedgerEntry, Me, Message, ModelInfo, PublicResources } from '../../shared/types'
+import type { Conversation, KeyStatus, LedgerEntry, Me, Message, ModelInfo, PublicResources, ResourceReport } from '../../shared/types'
 
 export class ApiError extends Error {
   constructor(
@@ -56,6 +56,18 @@ export const useMe = () =>
       return data && !data.capabilities.ai && !data.capabilities.memberKey ? 4_000 : false
     },
   })
+export const useReports = () => useQuery({ queryKey: ['reports'],   queryFn: () => api<{ items: ResourceReport[] }>('/admin/reviews/reports'), retry: false })
+export const useCloseReport = () => {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (id: string) => api(`/admin/reviews/reports/${id}`, { method: 'PATCH' }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ['reports'] }),
+  })
+}
+
+export const useReportResource = () =>
+  useMutation({ mutationFn: (input: { id: string; reason: string; details: string }) => api('/resources/report', { method: 'POST', json: input }) })
+
 export const useLedger = () => useQuery({ queryKey: ['ledger'], queryFn: () => api<{ items: LedgerEntry[] }>('/admin/reviews'), retry: false })
 export const usePublicResources = () =>
   useQuery({ queryKey: ['resources'], queryFn: () => api<PublicResources>('/resources'), staleTime: 60_000, retry: 1 })

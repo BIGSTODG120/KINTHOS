@@ -5,15 +5,28 @@ import { Link } from 'react-router'
 import { STATES } from '../../shared/states'
 import type { LedgerEntry } from '../../shared/types'
 import { Badge, Button, Input, useToast } from '../components/ui'
-import { api, useLedger } from '../lib/api'
+import { api, useCloseReport, useLedger, useReports } from '../lib/api'
 
 const empty = { scope: 'US', name: '', what: '', url: '', phone: '', text: '', hours: '', reviewer: '' }
 
 // Signed in and admin only. Every save stamps today's date and the reviewer's
 // name, so the public list always shows who checked an entry and when.
+const REASON_LABEL: Record<string, string> = {
+  wrong_number: 'Wrong number',
+  wrong_hours: 'Wrong hours',
+  page_moved: 'Page moved',
+  closed: 'Service closed',
+  other: 'Something else',
+}
+
+/** A check older than 90 days is due again. */
+const isDue = (date: string) => Date.now() - new Date(`${date}T00:00:00Z`).getTime() > 90 * 86_400_000
+
 export function AdminReviews() {
   const toast = useToast()
   const ledger = useLedger()
+  const reports = useReports()
+  const closeReport = useCloseReport()
   const [form, setForm] = useState(empty)
   const [editing, setEditing] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -128,7 +141,30 @@ export function AdminReviews() {
           </div>
         </form>
 
+        {(reports.data?.items.length ?? 0) > 0 && (
+          <section className="mt-8">
+            <h2 className="text-[13.5px] font-semibold">Open reports</h2>
+            <ul className="mt-3 divide-y divide-line rounded-card bg-surface shadow-card">
+              {reports.data?.items.map((report) => (
+                <li key={report.id} className="flex flex-wrap items-start gap-3 px-4 py-3">
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[13.5px] font-medium">{report.resource_name ?? 'Removed entry'}</span>
+                    <span className="mt-0.5 block text-[12px] text-warning">{REASON_LABEL[report.reason] ?? report.reason}</span>
+                    {report.details && <span className="mt-1 block text-[12.5px] leading-relaxed text-muted">{report.details}</span>}
+                  </span>
+                  <Button size="sm" loading={closeReport.isPending} onClick={() => closeReport.mutate(report.id, { onError: () => toast('Could not close the report', 'danger') })}>
+                    Mark fixed
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
         <h2 className="mt-8 text-[13.5px] font-semibold">In the ledger</h2>
+        <p className="mt-1 text-[12.5px] text-faint">
+          {new Set((ledger.data?.items ?? []).filter((e) => !e.retired && e.scope !== 'US').map((e) => e.scope)).size} of 51 states and DC have a reviewed entry.
+        </p>
         <ul className="mt-3 divide-y divide-line rounded-card bg-surface shadow-card">
           {(ledger.data?.items ?? []).map((entry) => (
             <li key={entry.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
@@ -139,6 +175,7 @@ export function AdminReviews() {
                 </span>
               </span>
               {entry.retired && <Badge tone="neutral">Removed</Badge>}
+              {!entry.retired && isDue(entry.reviewed) && <Badge tone="warning">Recheck</Badge>}
               {!entry.retired && <Badge tone="success">Live</Badge>}
               <button type="button" onClick={() => startEdit(entry)} className="inline-flex h-8 items-center rounded-tile px-2 text-[13px] font-medium text-muted hover:bg-surface-2 hover:text-fg">
                 Edit

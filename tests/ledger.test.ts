@@ -129,6 +129,53 @@ describe('saving an entry', () => {
   })
 })
 
+describe('reporting a problem', () => {
+  const report = (body: unknown, origin = 'http://localhost') =>
+    call('/api/resources/report', { method: 'POST', headers: { 'content-type': 'application/json', Origin: origin }, body: JSON.stringify(body) })
+
+  it('accepts a report on a live entry and dedupes it within a day', async () => {
+    await call('/api/resources')
+    const first = await report({ id: 'national-988', reason: 'wrong_hours', details: 'The page says 24/7 still' })
+    expect(first.status).toBe(201)
+    const again = await report({ id: 'national-988', reason: 'wrong_hours', details: 'The page says 24/7 still' })
+    expect(again.status).toBe(200)
+    expect(((await again.json()) as { duplicate: boolean }).duplicate).toBe(true)
+
+    const list = (await (await call('/api/admin/reviews/reports')).json()) as { items: { id: string; resource_name: string; reason: string }[] }
+    expect(list.items).toHaveLength(1)
+    expect(list.items[0].resource_name).toContain('988')
+  })
+
+  it('refuses an empty reason, a bare "other" and an unknown entry', async () => {
+    await call('/api/resources')
+    expect((await report({ id: 'national-988', reason: '' })).status).toBe(400)
+    expect((await report({ id: 'national-988', reason: 'lost' })).status).toBe(400)
+    expect((await report({ id: 'national-988', reason: 'other', details: 'no' })).status).toBe(400)
+    expect((await report({ id: 'not-a-real-id', reason: 'closed' })).status).toBe(404)
+  })
+
+  it('refuses a report from another site and closes one on request', async () => {
+    await call('/api/resources')
+    expect((await report({ id: 'national-988', reason: 'closed' }, 'https://evil.example')).status).toBe(403)
+
+    await report({ id: 'national-988', reason: 'closed' })
+    const open = (await (await call('/api/admin/reviews/reports')).json()) as { items: { id: string }[] }
+    const closed = await call(`/api/admin/reviews/reports/${open.items[0].id}`, { method: 'PATCH', headers: { Origin: 'http://localhost' } })
+    expect(closed.status).toBe(200)
+    const after = (await (await call('/api/admin/reviews/reports')).json()) as { items: unknown[] }
+    expect(after.items).toHaveLength(0)
+  })
+
+  it('keeps the old value when an entry is edited', async () => {
+    const created = await send(entry)
+    const { id } = (await created.json()) as { id: string }
+    await send({ ...entry, id, phone: '919-555-0199' })
+    const history = await env.DB.prepare(`SELECT name, reviewer FROM resource_review_history WHERE resource_id = ?`).bind(id).all()
+    expect(history.results).toHaveLength(1)
+    expect(history.results[0]).toMatchObject({ name: entry.name, reviewer: entry.reviewer })
+  })
+})
+
 describe('who may change the ledger', () => {
   it('refuses a request from another site', async () => {
     const res = await send(entry, 'PUT', 'https://evil.example')

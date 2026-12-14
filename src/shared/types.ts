@@ -55,6 +55,16 @@ export interface PublicResources {
   lastReview: string
 }
 
+export interface ResourceReport {
+  id: string
+  resource_id: string
+  resource_name: string | null
+  reason: string
+  details: string
+  status: string
+  created_at: number
+}
+
 export interface LedgerEntry extends Resource {
   scope: string
   reviewer: string

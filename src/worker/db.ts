@@ -61,6 +61,28 @@ const SCHEMA = [
     retired INTEGER NOT NULL DEFAULT 0
   )`,
   `CREATE INDEX IF NOT EXISTS resource_reviews_scope ON resource_reviews(scope, retired)`,
+  // A member can report a wrong number without an account. Reports are a
+  // queue for a reviewer, never a public edit.
+  `CREATE TABLE IF NOT EXISTS resource_reports (
+    id TEXT PRIMARY KEY,
+    resource_id TEXT NOT NULL,
+    reason TEXT NOT NULL,
+    details TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'open',
+    created_at INTEGER NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS resource_reports_open ON resource_reports(status, created_at)`,
+  // The previous value of a row, kept on every edit, so a change has a date.
+  `CREATE TABLE IF NOT EXISTS resource_review_history (
+    id TEXT PRIMARY KEY,
+    resource_id TEXT NOT NULL,
+    name TEXT NOT NULL,
+    url TEXT NOT NULL,
+    reviewer TEXT NOT NULL,
+    reviewed_on TEXT NOT NULL,
+    changed_at INTEGER NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS resource_history_resource ON resource_review_history(resource_id, changed_at)`,
 ]
 
 const ready = new WeakMap<D1Database, Promise<void>>()

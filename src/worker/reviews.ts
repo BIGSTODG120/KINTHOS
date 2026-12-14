@@ -11,7 +11,8 @@ import { Hono } from 'hono'
 
 import { NATIONAL_RESOURCES, REVIEWED_ON, type Resource } from '../shared/resources'
 import { STATES } from '../shared/states'
-import { authMode, privateJson } from './auth'
+import { appOrigin, authMode, privateJson } from './auth'
+import { isSameOriginRequest } from '@freebuff/auth'
 import { ensureSchema, id, now } from './db'
 import type { AppContext, Env } from './env'
 
@@ -76,7 +77,46 @@ export function publicResources(app: Hono<AppContext>) {
     c.header('Cache-Control', 'public, max-age=60')
     return c.json({ national, states, lastReview: rows.reduce((latest, r) => (r.reviewed > latest ? r.reviewed : latest), REVIEWED_ON) })
   })
+
+  // Anyone can report a wrong number. The report is stored for a reviewer and
+  // never changes the entry, so a bad actor cannot edit public help.
+  app.post('/api/resources/report', async (c) => {
+    const db = c.env.DB
+    if (!db) return c.json({ error: 'database_missing' }, 503)
+    const origin = appOrigin(c.env, c.req.raw)
+    if (!origin || !isSameOriginRequest(c.req.raw, origin)) {
+      return c.json({ error: 'Cross-origin request refused.' }, 403)
+    }
+    const body = (await c.req.json<Record<string, unknown>>().catch(() => ({}))) as Record<string, unknown>
+    const text = (key: string) => (typeof body[key] === 'string' ? (body[key] as string).trim() : '')
+    const resourceId = text('id')
+    const reason = text('reason')
+    const details = text('details').slice(0, 300)
+
+    if (!REASONS.includes(reason)) return c.json({ error: 'reason', message: 'Choose what is wrong.' }, 400)
+    if (reason === 'other' && details.length < 5) return c.json({ error: 'details', message: 'Say what is wrong in a few words.' }, 400)
+    if (!resourceId) return c.json({ error: 'id', message: 'Pick a resource.' }, 400)
+
+    await ensureSchema(db)
+    const target = await db.prepare(`SELECT id FROM resource_reviews WHERE id = ? AND retired = 0`).bind(resourceId).first()
+    if (!target) return c.json({ error: 'not_found', message: 'That resource is no longer listed.' }, 404)
+
+    const dayAgo = now() - 86_400_000
+    const same = await db
+      .prepare(`SELECT COUNT(*) AS n FROM resource_reports WHERE resource_id = ? AND reason = ? AND details = ? AND created_at > ?`)
+      .bind(resourceId, reason, details, dayAgo)
+      .first<{ n: number }>()
+    if (Number(same?.n ?? 0) > 0) return c.json({ ok: true, duplicate: true })
+
+    const cap = await db.prepare(`SELECT COUNT(*) AS n FROM resource_reports WHERE resource_id = ? AND created_at > ?`).bind(resourceId, dayAgo).first<{ n: number }>()
+    if (Number(cap?.n ?? 0) >= 20) return c.json({ error: 'too_many', message: 'This entry has enough reports for today. A reviewer will see them.' }, 429)
+
+    await db.prepare(`INSERT INTO resource_reports (id, resource_id, reason, details, created_at) VALUES (?, ?, ?, ?, ?)`).bind(id(), resourceId, reason, details, now()).run()
+    return c.json({ ok: true }, 201)
+  })
 }
+
+export const REASONS = ['wrong_number', 'wrong_hours', 'page_moved', 'closed', 'other']
 
 export const adminReviews = new Hono<AppContext>()
 
@@ -117,6 +157,13 @@ adminReviews.put('/', async (c) => {
   const existing = typeof body.id === 'string' ? body.id : ''
   const reviewedOn = new Date().toISOString().slice(0, 10)
   if (existing) {
+    const before = await db.prepare(`SELECT * FROM resource_reviews WHERE id = ?`).bind(existing).first<Row>()
+    if (before) {
+      await db
+        .prepare(`INSERT INTO resource_review_history (id, resource_id, name, url, reviewer, reviewed_on, changed_at) VALUES (?, ?, ?, ?, ?, ?, ?)`)
+        .bind(id(), existing, before.name, before.url, before.reviewer, before.reviewed_on, now())
+        .run()
+    }
     const updated = await db
       .prepare(`UPDATE resource_reviews SET scope = ?, name = ?, what = ?, url = ?, phone = ?, text = ?, hours = ?, reviewer = ?, reviewed_on = ? WHERE id = ?`)
       .bind(scope, name, what, url, phone || null, sms || null, hours, reviewer, reviewedOn, existing)
@@ -130,6 +177,24 @@ adminReviews.put('/', async (c) => {
     .bind(rowId, scope, name, what, url, phone || null, sms || null, hours, reviewer, reviewedOn, now())
     .run()
   return privateJson(c, { id: rowId })
+})
+
+adminReviews.get('/reports', async (c) => {
+  const rows = await c
+    .get('db')
+    .prepare(
+      `SELECT r.id, r.resource_id, r.reason, r.details, r.status, r.created_at, v.name AS resource_name
+       FROM resource_reports r LEFT JOIN resource_reviews v ON v.id = r.resource_id
+       WHERE r.status = 'open' ORDER BY r.created_at DESC LIMIT 100`,
+    )
+    .all()
+  return privateJson(c, { items: rows.results })
+})
+
+adminReviews.patch('/reports/:id', async (c) => {
+  const result = await c.get('db').prepare(`UPDATE resource_reports SET status = 'closed' WHERE id = ?`).bind(c.req.param('id')).run()
+  if (!result.meta.changes) return c.json({ error: 'not_found' }, 404)
+  return privateJson(c, { ok: true })
 })
 
 adminReviews.delete('/:id', async (c) => {
