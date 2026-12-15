@@ -3,6 +3,7 @@ import { ArrowRight, Database } from 'lucide-react'
 
 import { TAGLINE } from '../../shared/config'
 import { BrandArt, Logo, Mark } from '../components/Shell'
+import { Button } from '../components/ui'
 
 export function SignIn() {
   const returnTo = encodeURIComponent(`${window.location.pathname}${window.location.search}`)
@@ -49,16 +50,19 @@ export function SignIn() {
   )
 }
 
-export function SetupNeeded({ message }: { message: string }) {
+export function SetupNeeded({ message, setup, onRetry, retrying }: { message: string; setup: boolean; onRetry: () => void; retrying: boolean }) {
   return (
     <div className="grid min-h-dvh place-items-center p-6">
       <div className="max-w-md text-center">
         <div className="mx-auto grid size-12 place-items-center rounded-card bg-surface shadow-card">
           <Database className="size-5 text-muted" />
         </div>
-        <h1 className="mt-4 text-[20px] font-semibold tracking-tight">Almost there</h1>
+        <h1 className="mt-4 text-[20px] font-semibold tracking-tight">{setup ? 'Almost there' : 'Could not load the app'}</h1>
         <p className="mt-2 text-[14px] leading-relaxed text-muted">{message}</p>
-        <p className="mt-4 text-[13px] text-faint">Add D1 storage named DB, then deploy again.</p>
+        {setup && <p className="mt-4 text-[13px] text-faint">Add D1 storage named DB, then deploy again.</p>}
+        <Button variant="primary" className="mt-6" loading={retrying} onClick={onRetry}>
+          Try again
+        </Button>
       </div>
     </div>
   )

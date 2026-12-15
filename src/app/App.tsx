@@ -32,7 +32,11 @@ function Gate() {
     )
   }
   if (me.error instanceof ApiError && me.error.status === 401) return <SignIn />
-  if (me.error) return <SetupNeeded message={me.error.message} />
+  if (me.error) {
+    const setup = me.error instanceof ApiError && me.error.code === 'database_missing'
+    const message = me.error instanceof ApiError ? me.error.message : 'The server did not answer. Check that it is running, then try again.'
+    return <SetupNeeded message={message} setup={setup} onRetry={() => void me.refetch()} retrying={me.isFetching} />
+  }
   return (
     <Routes>
       <Route element={<Shell />}>

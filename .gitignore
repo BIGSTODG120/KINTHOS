@@ -9,5 +9,5 @@ dist
 .DS_Store
 *.log
 
-# Test screenshots, not app assets
-screenshots/
+# Test screenshots, not app assets. README screenshots live in docs/screenshots.
+/screenshots/

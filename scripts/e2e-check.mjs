@@ -116,6 +116,35 @@ async function main() {
     await page.screenshot({ path: join(SHOTS, `03-${name}.png`), fullPage: false })
   }
 
+  // 3b. A dropped or empty answer on the first load shows a way back.
+  {
+    const retryPage = await context.newPage()
+    let failMe = true
+    await retryPage.route('**/api/me', (route) =>
+      failMe ? route.fulfill({ status: 200, contentType: 'application/json', body: '' }) : route.continue(),
+    )
+    await retryPage.goto(`${BASE}/settings`, { waitUntil: 'domcontentloaded' })
+    const retryButton = retryPage.getByRole('button', { name: 'Try again' })
+    const retryShown = await retryButton.waitFor({ state: 'visible', timeout: 15000 }).then(() => true).catch(() => false)
+    check(retryShown, 'retry: an empty first answer shows a Try again button')
+    const retryCopy = await retryPage.evaluate(() => document.body.innerText)
+    check(
+      /Could not load the app/i.test(retryCopy) && !/Add D1 storage named DB/.test(retryCopy),
+      'retry: a failed first load is not shown as a database setup problem',
+    )
+    if (retryShown) {
+      failMe = false
+      await retryButton.click()
+      const recovered = await retryPage
+        .getByRole('heading', { name: 'Settings' })
+        .waitFor({ state: 'visible', timeout: 15000 })
+        .then(() => true)
+        .catch(() => false)
+      check(recovered, 'retry: Try again opens Settings when the server answers')
+    }
+    await retryPage.close()
+  }
+
   // 4. The chat. One real message, one real reply, read from the page and
   //    confirmed in the database through the API.
   await page.goto(`${BASE}/app`, { waitUntil: 'networkidle' })

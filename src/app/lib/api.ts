@@ -61,7 +61,9 @@ export const useMe = () =>
   useQuery({
     queryKey: ['me'],
     queryFn: () => api<Me>('/me'),
-    retry: false,
+    // A dropped or empty answer gets two quick retries before the Try again screen.
+    retry: (count, error) =>
+      count < 2 && !(error instanceof ApiError && (error.status < 500 || error.code === 'database_missing')),
     staleTime: 30_000,
     refetchOnWindowFocus: true,
     // Until an API key is configured, keep checking so the app unlocks on its
