@@ -56,11 +56,13 @@ export function availableModels(env: Env): Promise<Map<string, Capabilities> | n
   modelInflight ??= (async () => {
     try {
       const key = ownerKey(env)
-      const response = await fetch(`${apiBase(env)}/models`, {
+      const base = apiBase(env)
+      const response = await fetch(`${base}/models`, {
         headers: key ? { authorization: `Bearer ${key}` } : {},
+        redirect: 'manual',
         signal: AbortSignal.timeout(8_000),
       })
-      if (!response.ok) return null
+      if (!response.ok || (response.url && !response.url.startsWith(base))) return null
       const body = (await response.json()) as { data?: { id: string; capabilities?: { streaming?: boolean } }[] }
       const models = new Map<string, Capabilities>()
       for (const model of body.data ?? []) {
@@ -117,12 +119,14 @@ export async function* complete(
   const timeout = AbortSignal.timeout(240_000)
   const signal = input.signal ? AbortSignal.any([input.signal, timeout]) : timeout
 
+  const expectedBase = input.credentials.member ? input.credentials.base : apiBase(env)
   let response: Response
   try {
-    response = await fetch(`${input.credentials.member ? input.credentials.base : apiBase(env)}/chat/completions`, {
+    response = await fetch(`${expectedBase}/chat/completions`, {
       method: 'POST',
       headers: headers(input.credentials.key),
       body: JSON.stringify({ model: input.model, messages: input.messages, max_tokens: MAX_OUTPUT_TOKENS, stream }),
+      redirect: 'manual',
       signal,
     })
   } catch (error) {
@@ -130,10 +134,9 @@ export async function* complete(
     if (timeout.aborted) throw new AiError('timeout', 'The model took too long to answer.', 504)
     throw new AiError('network', input.credentials.member ? 'Could not reach your API provider.' : 'Could not reach the Freebuff API.', 503)
   }
-  // A redirect that left the configured provider host is refused: the key
-  // must only ever reach that host.
-  const expectedBase = input.credentials.member ? input.credentials.base : apiBase(env)
-  if (response.url && !response.url.startsWith(expectedBase)) {
+  // Redirects are not followed, the same as the key check. The key must only
+  // ever reach the configured provider host.
+  if ((response.status >= 300 && response.status < 400) || (response.url && !response.url.startsWith(expectedBase))) {
     throw new AiError('redirected', 'The API redirected the request to another address, so it was refused.', 502)
   }
   if (!response.ok) throw await failure(response)

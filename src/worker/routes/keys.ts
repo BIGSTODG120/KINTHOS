@@ -18,6 +18,9 @@ const attempts = new Map<string, number[]>()
 const MAX_ATTEMPTS = 10
 const ATTEMPT_WINDOW = 60_000
 const overAttempts = (owner: string) => {
+  if (attempts.size > 500) {
+    for (const [sub, list] of attempts) if (!list.some((at) => Date.now() - at < ATTEMPT_WINDOW)) attempts.delete(sub)
+  }
   const recent = (attempts.get(owner) ?? []).filter((at) => Date.now() - at < ATTEMPT_WINDOW)
   if (recent.length >= MAX_ATTEMPTS) {
     attempts.set(owner, recent)

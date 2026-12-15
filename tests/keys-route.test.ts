@@ -103,6 +103,43 @@ describe('saving a key from the app', () => {
     expect(row?.ciphertext).not.toContain('sk-test')
   })
 
+  it('refuses a provider redirect, a rejected key and a provider error, and stores nothing', async () => {
+    let asked = ''
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      asked = String(input)
+      return new Response(null, { status: 302, headers: { location: 'https://evil.example/steal' } })
+    }) as typeof fetch
+    const redirected = await send('/api/keys', { provider: 'openai', apiKey: PLAIN }, 'PUT')
+    expect(redirected.status).toBe(400)
+    expect(((await redirected.json()) as { error: string }).error).toBe('redirected')
+    expect(asked).toBe('https://api.openai.com/v1/models')
+
+    globalThis.fetch = (async () => new Response(JSON.stringify({ error: { message: 'bad key' } }), { status: 401 })) as typeof fetch
+    const rejected = await send('/api/keys', { provider: 'openai', apiKey: PLAIN }, 'PUT')
+    expect(rejected.status).toBe(400)
+    expect(((await rejected.json()) as { error: string }).error).toBe('invalid_key')
+
+    globalThis.fetch = (async () => new Response('oops', { status: 500 })) as typeof fetch
+    const broken = await send('/api/keys', { provider: 'openai', apiKey: PLAIN }, 'PUT')
+    expect(broken.status).toBe(400)
+    expect(((await broken.json()) as { error: string }).error).toBe('provider_error')
+
+    const row = await env.DB.prepare(`SELECT COUNT(*) AS n FROM member_keys`).first<{ n: number }>()
+    expect(Number(row?.n ?? 0)).toBe(0)
+  })
+
+  it('deletes the stored member key with the account', async () => {
+    const { iv, ciphertext } = await encryptKey(SECRET, PLAIN, keyContext('dev-user', 'groq'))
+    await env.DB.prepare(`INSERT INTO member_keys (owner_sub, provider, base_url, iv, ciphertext, last4, created_at) VALUES ('dev-user', 'groq', 'https://api.groq.com/openai/v1', ?, ?, 'cdef', ?)`)
+      .bind(iv, ciphertext, Date.now())
+      .run()
+
+    const res = await call('/api/account', { method: 'DELETE', headers: { Origin: 'http://localhost' } })
+    expect(res.status).toBe(200)
+    const row = await env.DB.prepare(`SELECT COUNT(*) AS n FROM member_keys`).first<{ n: number }>()
+    expect(Number(row?.n ?? 0)).toBe(0)
+  })
+
   it('shows only the last4 on status, and removing the key deletes the row', async () => {
     const { iv, ciphertext } = await encryptKey(SECRET, PLAIN, keyContext('dev-user', 'groq'))
     await env.DB.prepare(`INSERT INTO member_keys (owner_sub, provider, base_url, iv, ciphertext, last4, created_at) VALUES ('dev-user', 'groq', 'https://api.groq.com/openai/v1', ?, ?, 'cdef', ?)`)

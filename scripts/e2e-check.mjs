@@ -124,7 +124,13 @@ async function main() {
   check(!noKey, 'chat: the key is configured, so no setup card')
 
   // The empty chat offers a chooser. A click fills the box and sends nothing.
-  const chooser = page.locator('div').filter({ has: page.getByRole('heading', { name: 'What can I help you with?' }) }).locator('ul button').first()
+  // Scope to the chooser card itself. A wider div match also includes the sidebar
+  // ul, whose chat options buttons come first when old chats exist.
+  const chooser = page
+    .getByRole('heading', { name: 'What can I help you with?' })
+    .locator('xpath=..')
+    .locator('ul button')
+    .first()
   check(await chooser.isVisible().catch(() => false), 'chat: the support chooser is shown on an empty chat')
   if (await chooser.isVisible().catch(() => false)) {
     await chooser.click()

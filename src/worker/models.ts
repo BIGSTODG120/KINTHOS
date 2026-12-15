@@ -11,7 +11,8 @@ const MAX_MODELS = 50
 const cache = new Map<string, { at: number; models: ModelOption[] | null }>()
 
 // Endpoints that are not chat. The picker would only put them in the way.
-const NOT_CHAT = /(embed|whisper|tts|dall-e|image|audio|realtime|transcri|moderation|rerank|guard|ocr|upscal|video|flux|stable-diffusion)/i
+// Voice models (Groq's canopylabs/orpheus, playai) are not chat either.
+const NOT_CHAT = /(embed|whisper|tts|dall-e|image|audio|realtime|transcri|moderation|rerank|guard|ocr|upscal|video|flux|stable-diffusion|orpheus|playai|elevenlabs|voice|speech)/i
 
 /** A cache key that identifies the key without keeping it in memory. */
 async function cacheTag(base: string, key: string): Promise<string> {
