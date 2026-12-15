@@ -85,20 +85,24 @@ Status: not built.
 - End-to-end test of real FreeBuff sign-in and a second member account on a hosted copy.
 - Real device install test on iOS and Android.
 - Accessibility audit against WCAG 2.2 AA.
-- Backup and restore test on D1.
+- Hosted D1 backup and restore test. The local D1 backup and restore test passed on 15 December 2026. See the note below. A hosted database restore still waits for hosting.
 - Incident contact and on-call owner.
 
 The license is settled: AGPL-3.0-only is applied in [LICENSE](../LICENSE).
+
+## Local backup and restore check
+
+Passed on 15 December 2026 on the local D1 database. The test exported a SQL backup, moved the local D1 state away, restored the backup into a fresh state with `wrangler d1 execute --local --file`, and checked rooms, room messages, invites, display name and the resource ledger through the running app. The pre-test backup was restored afterward to remove the test data. The steps are in [RUN_IT.md](RUN_IT.md#backup-and-restore-local-d1). The same test on a hosted D1 database is still open because there is no hosted site.
 
 ## Order to take the launch blockers next without hosting
 
 Ranked by what can be finished without hosting a site, a phone or other people:
 
-1. **Backup and restore test on D1.** Run it now on the local database. Export local data, clear a test copy, restore it and check that the ledger and chats come back.
-2. **Accessibility audit against WCAG 2.2 AA.** Can be done on the local app with keyboard, zoom, contrast and screen reader checks. The cost is time and care, not hosting.
-3. **Real checked state resource entries.** Can be entered and dated locally in the admin ledger, one state at a time. Each entry needs a person to check the official page. The full set is long work, not blocked by hosting.
-4. **Incident contact and on-call owner.** The owner can choose a named person and a contact path now. Real cover still needs someone who can answer.
-5. **Real device install test on iOS and Android.** Needs physical phones. Without hosting, a secure public address or a tunnel is needed for install and offline tests.
-6. **Real peer supporter rows.** Needs real people who agree to be listed and checked credentials. It cannot be finished alone.
-7. **Clinical and legal review.** Needs a clinician and a lawyer. It cannot be finished alone and needs time and money.
-8. **Real FreeBuff sign-in and a second member account test.** Needs a hosted copy and a registered sign-in client. This one waits for hosting.
+1. **Accessibility audit against WCAG 2.2 AA.** Can be done on the local app with keyboard, zoom, contrast and screen reader checks. The cost is time and care, not hosting.
+2. **Real checked state resource entries.** Can be entered and dated locally in the admin ledger, one state at a time. Each entry needs a person to check the official page. The full set is long work, not blocked by hosting.
+3. **Incident contact and on-call owner.** The owner can choose a named person and a contact path now. Real cover still needs someone who can answer.
+4. **Real device install test on iOS and Android.** Needs physical phones. Without hosting, a secure public address or a tunnel is needed for install and offline tests.
+5. **Real peer supporter rows.** Needs real people who agree to be listed and checked credentials. It cannot be finished alone.
+6. **Clinical and legal review.** Needs a clinician and a lawyer. It cannot be finished alone and needs time and money.
+7. **Real FreeBuff sign-in and a second member account test.** Needs a hosted copy and a registered sign-in client. This one waits for hosting.
+8. **Hosted D1 backup and restore test.** Needs a hosted database. The local test is done.

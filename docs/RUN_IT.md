@@ -73,6 +73,32 @@ There is no hosted KINTHOS site. To run your own copy:
 
 Tables are created on the first request. Read `wrangler.jsonc` and `.env.example` before you deploy.
 
+## Backup and restore (local D1)
+
+This check passed on the local database on 15 December 2026. These commands use the local D1 database only. Do not add `--remote` unless you mean to act on a hosted database.
+
+Export a backup:
+
+```sh
+bun x wrangler d1 export ai-chat --local --skip-confirmation --output backup.sql
+```
+
+The file holds the schema and the rows. Treat it as sensitive because it can hold member data and encrypted keys. Keep it out of Git.
+
+To restore into a fresh local database:
+
+1. Stop every local server that uses the `.wrangler` state, including `bun run dev` and any preview server.
+2. Move `.wrangler/state/v3/d1` to a safe place, for example a temp folder. Keep it until the checks pass.
+3. Restore the SQL file:
+
+   ```sh
+   bun x wrangler d1 execute ai-chat --local --file backup.sql
+   ```
+
+4. Start `bun run dev` and check `/api/health`, `/api/me`, `/api/rooms` and `/api/resources`.
+
+The SQL export creates tables and inserts rows. It does not drop tables that already exist. Restore it only into an empty local D1 state.
+
 ## Routes
 
 - Public: `/`, `/resources`, `/supporters`, `/privacy`, `/terms`
