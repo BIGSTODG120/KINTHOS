@@ -13,6 +13,8 @@ export function ModelPicker({ value, onChange, disabled }: { value: string; onCh
   const ref = useRef<HTMLDivElement>(null)
   const models = data?.items ?? MODELS.map((m) => ({ ...m, available: true }))
   const current = models.find((m) => m.id === value) ?? models[0]
+  // A member key whose provider list could not be read gets an empty list.
+  const none = Boolean(data) && models.length === 0
   useEffect(() => {
     if (!open) return
     const onDown = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && setOpen(false)
@@ -28,17 +30,17 @@ export function ModelPicker({ value, onChange, disabled }: { value: string; onCh
     <div ref={ref} className="relative">
       <button
         type="button"
-        disabled={disabled}
+        disabled={disabled || none}
         aria-haspopup="listbox"
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
         className="inline-flex h-8 items-center gap-1.5 rounded-tile px-2.5 text-[13px] font-medium text-muted transition-colors hover:bg-surface-2 hover:text-fg disabled:opacity-50"
       >
-        {current?.name ?? value}
+        {none ? 'No models' : current?.name ?? value}
         <ChevronDown className="size-3.5 text-faint" />
       </button>
       <AnimatePresence>
-        {open && (
+        {open && models.length > 0 && (
           <motion.ul
             role="listbox"
             aria-label="Model"

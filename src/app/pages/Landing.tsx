@@ -1,4 +1,5 @@
 import { ArrowRight, LifeBuoy, Users } from 'lucide-react'
+import { Link } from 'react-router'
 
 import { IrisHero } from '../components/IrisHero'
 import { Logo } from '../components/Shell'
@@ -12,24 +13,26 @@ export function Landing() {
       <header className="relative z-20 mx-auto flex h-16 w-full max-w-[1080px] items-center justify-between gap-3 px-5 sm:px-8">
         <Logo to="/" />
         <nav aria-label="Main" className="flex items-center gap-1 sm:gap-2">
-          <a href="/resources" className="hidden h-9 items-center rounded-control px-3 text-[13px] font-medium text-muted hover:bg-surface hover:text-fg sm:inline-flex">
+          <Link to="/resources" className="hidden h-9 items-center rounded-control px-3 text-[13px] font-medium text-muted hover:bg-surface hover:text-fg sm:inline-flex">
             Resources
-          </a>
+          </Link>
+          <Link to="/supporters" className="hidden h-9 items-center rounded-control px-3 text-[13px] font-medium text-muted hover:bg-surface hover:text-fg sm:inline-flex">
+            Peer supporters
+          </Link>
           <a href="#crisis" aria-label="Urgent help" className="inline-flex h-9 items-center gap-2 rounded-control px-2.5 text-[13px] font-medium text-warning hover:bg-warning-soft sm:px-3">
             <LifeBuoy className="size-4" />
             <span className="hidden sm:inline">Urgent help</span>
             <span className="sm:hidden">Help</span>
           </a>
-          <a href="/app" className="inline-flex h-9 items-center rounded-control bg-accent px-3.5 text-[13px] font-semibold text-ink-soft hover:bg-[#5ce6f4]">
+          <Link to="/app" className="inline-flex h-9 items-center rounded-control bg-accent px-3.5 text-[13px] font-semibold text-ink-soft hover:bg-[#5ce6f4]">
             Open app
-          </a>
+          </Link>
         </nav>
       </header>
 
       <main>
         <IrisHero
           text="No one carries it alone."
-          length={1.2}
           image={{ src: '/brand/kinthos-master.webp', alt: 'The KINTHOS artwork: four figures under a luminous K, above a sunrise lake' }}
         >
           <div className="mx-auto flex w-full max-w-[760px] flex-col items-center gap-4 text-center">
@@ -37,15 +40,15 @@ export function Landing() {
               Find resources for your state, learn what peer support looks like, and ask for a real person when you want one. AI points to the next step. People make the difference.
             </p>
             <div className="flex flex-wrap items-center justify-center gap-3">
-              <a href="/app" className="inline-flex h-12 items-center gap-2 rounded-control bg-accent px-6 text-[15px] font-medium text-ink-soft transition-colors hover:bg-[#5ce6f4]">
+              <Link to="/app" className="inline-flex h-12 items-center gap-2 rounded-control bg-accent px-6 text-[15px] font-medium text-ink-soft transition-colors hover:bg-[#5ce6f4]">
                 Find support
                 <ArrowRight className="size-4" />
-              </a>
-              <a href="/resources" className="inline-flex h-12 items-center rounded-control border border-warm/25 px-6 text-[15px] font-medium text-warm transition-colors hover:bg-warm/10">
+              </Link>
+              <Link to="/resources" className="inline-flex h-12 items-center rounded-control border border-warm/25 px-6 text-[15px] font-medium text-warm transition-colors hover:bg-warm/10">
                 Find local help
-              </a>
+              </Link>
             </div>
-            <p className="text-[12.5px] text-warm/60">Free to use. Sign in with your FreeBuff account when you start a conversation.</p>
+            <p className="text-[12.5px] text-warm/60">Free to use. You sign in when you start a conversation.</p>
           </div>
         </IrisHero>
 
@@ -112,8 +115,11 @@ export function Landing() {
           <div className="mx-auto flex w-full max-w-[1080px] flex-wrap items-center justify-between gap-3 px-5 py-6 text-[12.5px] text-faint sm:px-8">
             <span>KINTHOS. Peer support and AI guidance are not emergency services or clinical treatment.</span>
             <span className="flex gap-4">
-              <a href="/resources" className="font-medium text-fg underline underline-offset-2">Resources</a>
-              <a href="/app" className="font-medium text-fg underline underline-offset-2">Open the app</a>
+              <Link to="/resources" className="font-medium text-fg underline underline-offset-2">Resources</Link>
+              <Link to="/supporters" className="font-medium text-fg underline underline-offset-2">Peer supporters</Link>
+              <Link to="/privacy" className="font-medium text-fg underline underline-offset-2">Privacy</Link>
+              <Link to="/terms" className="font-medium text-fg underline underline-offset-2">Terms</Link>
+              <Link to="/app" className="font-medium text-fg underline underline-offset-2">Open the app</Link>
             </span>
           </div>
         </footer>

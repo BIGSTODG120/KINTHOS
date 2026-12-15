@@ -69,7 +69,8 @@ const SCHEMA = [
     reason TEXT NOT NULL,
     details TEXT NOT NULL DEFAULT '',
     status TEXT NOT NULL DEFAULT 'open',
-    created_at INTEGER NOT NULL
+    created_at INTEGER NOT NULL,
+    ip_hash TEXT
   )`,
   `CREATE INDEX IF NOT EXISTS resource_reports_open ON resource_reports(status, created_at)`,
   // The previous value of a row, kept on every edit, so a change has a date.
@@ -83,17 +84,106 @@ const SCHEMA = [
     changed_at INTEGER NOT NULL
   )`,
   `CREATE INDEX IF NOT EXISTS resource_history_resource ON resource_review_history(resource_id, changed_at)`,
+  // Group rooms: a shared room with a name and a topic. A room is closed, not
+  // deleted, so its history stays readable.
+  `CREATE TABLE IF NOT EXISTS rooms (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    topic TEXT NOT NULL,
+    created_by TEXT NOT NULL,
+    created_name TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    closed INTEGER NOT NULL DEFAULT 0
+  )`,
+  `CREATE INDEX IF NOT EXISTS rooms_open ON rooms(closed, created_at)`,
+  // Messages carry the author's display name so a room reads the same after an
+  // account is removed. hidden = 1 means a moderator or the author took it down.
+  `CREATE TABLE IF NOT EXISTS room_messages (
+    id TEXT PRIMARY KEY,
+    room_id TEXT NOT NULL,
+    author_sub TEXT NOT NULL,
+    author_name TEXT NOT NULL,
+    body TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    hidden INTEGER NOT NULL DEFAULT 0
+  )`,
+  `CREATE INDEX IF NOT EXISTS room_messages_room ON room_messages(room_id, created_at)`,
+  // A flagged room message, kept with a copy of the text so a moderator sees
+  // what was reported even after the message is hidden.
+  `CREATE TABLE IF NOT EXISTS moderation_reports (
+    id TEXT PRIMARY KEY,
+    room_id TEXT NOT NULL,
+    message_id TEXT NOT NULL,
+    author_name TEXT NOT NULL DEFAULT '',
+    excerpt TEXT NOT NULL,
+    reason TEXT NOT NULL,
+    details TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'open',
+    created_at INTEGER NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS moderation_reports_open ON moderation_reports(status, created_at)`,
+  // The peer supporter directory. Only a person who agreed to be listed is
+  // added, with the credential they hold and the date it was checked.
+  `CREATE TABLE IF NOT EXISTS supporters (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    role TEXT NOT NULL,
+    credential TEXT NOT NULL,
+    credential_body TEXT NOT NULL,
+    region TEXT NOT NULL,
+    bio TEXT NOT NULL,
+    contact_kind TEXT NOT NULL,
+    contact TEXT NOT NULL,
+    available TEXT NOT NULL,
+    reviewer TEXT NOT NULL,
+    reviewed_on TEXT NOT NULL,
+    retired INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS supporters_region ON supporters(retired, region)`,
+  // One invite code per room, made the first time the creator asks for a link.
+  // A separate table, so an existing rooms table needs no ALTER.
+  `CREATE TABLE IF NOT EXISTS room_invites (
+    room_id TEXT PRIMARY KEY,
+    code TEXT NOT NULL UNIQUE,
+    created_at INTEGER NOT NULL
+  )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS room_invites_code ON room_invites(code)`,
 ]
+
+// Columns added after a table first shipped. D1 has no migration tool, so each
+// one is added only when it is missing. A second call is a no-op. Keep the
+// matching index here too, because it needs the column to exist first.
+const COLUMNS = [{ table: 'resource_reports', column: 'ip_hash', sql: `ALTER TABLE resource_reports ADD COLUMN ip_hash TEXT` }]
+const LATE_INDEXES = [`CREATE INDEX IF NOT EXISTS resource_reports_ip ON resource_reports(ip_hash, created_at)`]
 
 const ready = new WeakMap<D1Database, Promise<void>>()
 
 export function ensureSchema(db: D1Database): Promise<void> {
   let pending = ready.get(db)
   if (!pending) {
-    pending = db.batch(SCHEMA.map((sql) => db.prepare(sql))).then(() => undefined).catch((error) => {
-      ready.delete(db)
-      throw error
-    })
+    pending = db
+      .batch(SCHEMA.map((sql) => db.prepare(sql)))
+      .then(async () => {
+        for (const item of COLUMNS) {
+          const info = await db.prepare(`PRAGMA table_info(${item.table})`).all<{ name: string }>()
+          const have = (info.results ?? []).some((row) => row.name === item.column)
+          if (have) continue
+          // A parallel isolate can add the same column first, so a duplicate
+          // column error is not a failure.
+          try {
+            await db.prepare(item.sql).run()
+          } catch (error) {
+            if (!/duplicate column/i.test(String(error))) throw error
+          }
+        }
+        await db.batch(LATE_INDEXES.map((sql) => db.prepare(sql)))
+      })
+      .then(() => undefined)
+      .catch((error) => {
+        ready.delete(db)
+        throw error
+      })
     ready.set(db, pending)
   }
   return pending
@@ -145,8 +235,8 @@ export function utcDay(at = now()): { start: number; end: number } {
 
 /**
  * Replies generated today, including ones still streaming and ones the user
- * stopped: each one spent API credits. Regenerating counts; a request the API
- * refused does not.
+ * stopped before the first token: each one spent API credits. Regenerating
+ * counts; a request the API refused does not.
  */
 export async function repliesToday(db: D1Database, owner: string): Promise<number> {
   const { start } = utcDay()

@@ -8,6 +8,7 @@
 
 import type { D1Database } from '@cloudflare/workers-types'
 
+import { OWNER_PROVIDERS } from '../shared/config'
 import type { Env } from './env'
 
 export interface Provider {
@@ -80,6 +81,8 @@ export interface Credentials {
   key: string
   base: string
   member: boolean
+  /** `freebuff` or `groq` for the owner key, or a member provider id. */
+  provider: string
 }
 
 /**
@@ -92,14 +95,16 @@ export async function credentialsFor(env: Env, db: D1Database, owner: string): P
   if (row) {
     if (!keysAvailable(env)) return null
     try {
-      return { key: await decryptKey(env.KEY_ENCRYPTION_SECRET!, row.iv, row.ciphertext), base: row.base_url, member: true }
+      return { key: await decryptKey(env.KEY_ENCRYPTION_SECRET!, row.iv, row.ciphertext), base: row.base_url, member: true, provider: row.provider }
     } catch (error) {
       // A wrong secret after a redeploy must not take the app down. Fall back
       // to the owner key and let the member replace theirs.
       console.error('member key could not be decrypted', error)
     }
   }
-  if (!env.FREEBUFF_API_KEY) return null
-  const base = (env.FREEBUFF_API_BASE_URL || 'https://freebuff.com/api/v1/paid').replace(/\/$/, '')
-  return { key: env.FREEBUFF_API_KEY, base, member: false }
+  const key = env.OWNER_AI_KEY || env.FREEBUFF_API_KEY
+  if (!key) return null
+  const provider = env.OWNER_AI_PROVIDER === 'groq' ? 'groq' : 'freebuff'
+  const base = (provider === 'freebuff' && env.FREEBUFF_API_BASE_URL ? env.FREEBUFF_API_BASE_URL : OWNER_PROVIDERS[provider].baseUrl).replace(/\/$/, '')
+  return { key, base, member: false, provider }
 }

@@ -5,11 +5,13 @@
 import { Hono } from 'hono'
 import { streamSSE, type SSEStreamingApi } from 'hono/streaming'
 
-import { DAILY_MESSAGE_LIMIT, DEFAULT_MODEL, MAX_CONTEXT_MESSAGES, MAX_MESSAGE_CHARS, SYSTEM_PROMPT, type ModelId } from '../../shared/config'
+import { DAILY_MESSAGE_LIMIT, MAX_CONTEXT_MESSAGES, MAX_MESSAGE_CHARS, SYSTEM_PROMPT, defaultModelFor, type ModelId } from '../../shared/config'
 import type { ChatEvent, Message } from '../../shared/types'
-import { AiError, complete, isModelId, type ChatMessage } from '../ai'
+import { AiError, complete, type ChatMessage } from '../ai'
 import { id, mapConversation, mapMessage, now, repliesToday, titleFrom, utcDay } from '../db'
+import { knowledgePrompt } from '../knowledge'
 import { credentialsFor } from '../keys'
+import { credentialsModels, providerLabel } from '../models'
 import type { AppContext } from '../env'
 
 export const chat = new Hono<AppContext>()
@@ -41,14 +43,18 @@ chat.post('/', async (c) => {
   // The member's own encrypted key wins. Otherwise the owner's FreeBuff key.
   const credentials = await credentialsFor(c.env, db, owner)
   if (!credentials) return c.json({ error: 'not_configured', message: 'No API key is configured yet. Add one in Settings.' }, 503)
-  const creds: { key: string; base: string; member: boolean } = credentials
+  const creds = credentials
 
   const input = await c.req.json<Input>().catch(() => ({}) as Input)
   const regenerate = input.regenerate === true
   const content = typeof input.content === 'string' ? input.content.replace(/\r\n?/g, '\n').trim() : ''
   if (!regenerate && !content) return c.json({ error: 'empty', message: 'Write a message first.' }, 400)
   if (content.length > MAX_MESSAGE_CHARS) return c.json({ error: 'too_long', message: `Messages can be up to ${MAX_MESSAGE_CHARS.toLocaleString()} characters.` }, 400)
-  if (input.model !== undefined && !isModelId(input.model)) return c.json({ error: 'model', message: 'Unknown model.' }, 400)
+  // The provider's own list is the check. A member key is checked against the
+  // models that provider offers for that key, never against FreeBuff's ids.
+  const allowed = await credentialsModels(creds)
+  if (!allowed) return c.json({ error: 'models', message: `Could not read the model list from ${providerLabel(creds)}. Try again.` }, 503)
+  if (input.model !== undefined && !allowed.some((m) => m.id === input.model)) return c.json({ error: 'model', message: 'Unknown model.' }, 400)
   if (input.conversationId !== undefined && typeof input.conversationId !== 'string') return c.json({ error: 'conversation', message: 'Invalid conversation.' }, 400)
 
   if (inflightCount(owner) >= MAX_INFLIGHT) return c.json({ error: 'busy', message: 'Wait for the current reply to finish.' }, 429)
@@ -65,7 +71,10 @@ chat.post('/', async (c) => {
   if (input.conversationId && !conversationRow) return c.json({ error: 'not_found', message: 'This chat no longer exists.' }, 404)
   if (regenerate && !conversationRow) return c.json({ error: 'conversation', message: 'Nothing to regenerate.' }, 400)
   const existingModel = conversationRow?.model
-  const model: ModelId = isModelId(input.model) ? input.model : isModelId(existingModel) ? existingModel : DEFAULT_MODEL
+  // A stored conversation may hold a model from another provider, so it is
+  // rechecked against the provider this reply will use.
+  const known = (value: unknown): value is string => allowed.some((m) => m.id === value)
+  const model: ModelId = known(input.model) ? input.model : known(existingModel) ? (existingModel as string) : allowed[0]?.id ?? defaultModelFor(creds.provider)
   const statements: D1PreparedStatement[] = []
   if (!conversationRow) {
     conversationRow = { id: id(), owner_sub: owner, title: titleFrom(content), model, created_at: t, updated_at: t }
@@ -111,7 +120,7 @@ chat.post('/', async (c) => {
   )
   await db.batch(statements)
 
-  const prompt: ChatMessage[] = [{ role: 'system', content: SYSTEM_PROMPT }, ...history.slice(-MAX_CONTEXT_MESSAGES).map((m) => ({ role: m.role, content: m.content }))]
+  const prompt: ChatMessage[] = [{ role: 'system', content: `${SYSTEM_PROMPT}\n\n${knowledgePrompt()}` }, ...history.slice(-MAX_CONTEXT_MESSAGES).map((m) => ({ role: m.role, content: m.content }))]
 
   const startedAt = Date.now()
   inflight.set(owner, [...(inflight.get(owner) ?? []), startedAt])
@@ -150,12 +159,14 @@ chat.post('/', async (c) => {
     const save = (interrupted: boolean) =>
       db.prepare(`UPDATE messages SET content = ?, interrupted = ? WHERE owner_sub = ? AND id = ?`).bind(text, interrupted ? 1 : 0, owner, assistantMessageId).run()
     const discard = () => db.prepare(`DELETE FROM messages WHERE owner_sub = ? AND id = ?`).bind(owner, assistantMessageId).run()
-    // The user stopped or left: stop upstream, keep what arrived (or nothing).
+    // The user stopped or left. The reply row stays even when no text arrived:
+    // the upstream request was already made, so it counts toward today's
+    // limit. It is empty and interrupted, so no conversation ever shows it.
     const abandon = async () => {
       if (gone) return
       gone = true
       controller.abort()
-      await (text ? save(true) : discard())
+      await save(true)
     }
     stream.onAbort(() => void abandon())
 

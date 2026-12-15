@@ -14,6 +14,11 @@ export interface Env {
   FREEBUFF_API_KEY?: string
   // Optional override of the API origin; defaults to the Freebuff API.
   FREEBUFF_API_BASE_URL?: string
+  // The owner's key when it does not come from FreeBuff. `groq` uses Groq's
+  // free tier, which needs no credit card. Unset means `freebuff`.
+  OWNER_AI_PROVIDER?: string
+  // The key for OWNER_AI_PROVIDER. Takes priority over FREEBUFF_API_KEY.
+  OWNER_AI_KEY?: string
   // Encrypts member API keys at rest. 32 characters or more. Without it the
   // app refuses to store a member key and keeps using the FreeBuff key.
   KEY_ENCRYPTION_SECRET?: string

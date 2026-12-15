@@ -110,17 +110,46 @@ export function publicResources(app: Hono<AppContext>) {
       .first<{ n: number }>()
     if (Number(same?.n ?? 0) > 0) return c.json({ ok: true, duplicate: true })
 
+    // Five reports a day from one address. Only a one-way hash is stored, so
+    // the queue holds no raw IP address.
+    const hash = await ipHash(clientIp(c.req.raw))
+    const fromOne = await db
+      .prepare(`SELECT COUNT(*) AS n FROM resource_reports WHERE ip_hash = ? AND created_at > ?`)
+      .bind(hash, dayAgo)
+      .first<{ n: number }>()
+    if (Number(fromOne?.n ?? 0) >= 5) {
+      return c.json({ error: 'too_many', message: 'You have sent 5 reports today. Try again tomorrow.' }, 429)
+    }
+
     // One cap for the whole app, so a script cannot fill the queue by walking
     // from entry to entry.
     const cap = await db.prepare(`SELECT COUNT(*) AS n FROM resource_reports WHERE created_at > ?`).bind(dayAgo).first<{ n: number }>()
     if (Number(cap?.n ?? 0) >= 20) return c.json({ error: 'too_many', message: 'The report queue is full for today. A reviewer will see what arrived.' }, 429)
 
-    await db.prepare(`INSERT INTO resource_reports (id, resource_id, reason, details, created_at) VALUES (?, ?, ?, ?, ?)`).bind(id(), resourceId, reason, details, now()).run()
+    await db
+      .prepare(`INSERT INTO resource_reports (id, resource_id, reason, details, created_at, ip_hash) VALUES (?, ?, ?, ?, ?, ?)`)
+      .bind(id(), resourceId, reason, details, now(), hash)
+      .run()
     return c.json({ ok: true }, 201)
   })
 }
 
 export const REASONS = ['wrong_number', 'wrong_hours', 'page_moved', 'closed', 'other']
+
+/** The sender's address, from the proxy headers, or the local dev server. */
+const clientIp = (request: Request): string => {
+  const direct = request.headers.get('cf-connecting-ip')?.trim()
+  if (direct) return direct
+  const forwarded = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim()
+  return forwarded || 'local'
+}
+
+/** A SHA-256 hash of the address with a fixed prefix. The address itself is never stored. */
+async function ipHash(ip: string): Promise<string> {
+  const bytes = new TextEncoder().encode(`kinthos-resource-report:${ip}`)
+  const digest = await crypto.subtle.digest('SHA-256', bytes)
+  return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('')
+}
 
 export const adminReviews = new Hono<AppContext>()
 

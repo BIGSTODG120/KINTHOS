@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 
+import { HERO } from '../lib/hero'
+
 // Scroll moves the page. It does not hijack the wheel. A small circle set into
 // the headline opens into the artwork panel as the section scrolls, and the
 // copy stays below the panel so no words ever sit on the logo.
@@ -16,11 +18,11 @@ type Props = {
   at?: number
   image: { src: string; alt: string }
   children?: ReactNode
-  /** How much page scroll the opening takes, in screen heights. */
+  /** How much page scroll the opening takes, in screen heights. Defaults to the landing hero setting. */
   length?: number
 }
 
-export function IrisHero({ text, at, image, children, length = 1 }: Props) {
+export function IrisHero({ text, at, image, children, length = HERO.length }: Props) {
   const host = useRef<HTMLElement>(null)
   const stage = useRef<HTMLDivElement>(null)
   const panel = useRef<HTMLDivElement>(null)
@@ -101,11 +103,12 @@ export function IrisHero({ text, at, image, children, length = 1 }: Props) {
       hint.current!.style.opacity = (0.8 * (1 - clamp(p / 0.05, 0, 1))).toFixed(3)
 
       // Written straight to the node: this must not depend on a React render
-      // landing in the same frame as the scroll.
-      if (!landed && p > 0.88) {
+      // landing in the same frame as the scroll. The two points come from the
+      // one hero switch in src/app/lib/hero.ts.
+      if (!landed && p > HERO.arrive) {
         landed = true
         outro.current!.dataset.arrived = 'true'
-      } else if (landed && p < 0.8) {
+      } else if (landed && p < HERO.leave) {
         landed = false
         outro.current!.dataset.arrived = 'false'
       }

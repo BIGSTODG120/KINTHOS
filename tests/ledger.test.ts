@@ -131,8 +131,12 @@ describe('saving an entry', () => {
 })
 
 describe('reporting a problem', () => {
-  const report = (body: unknown, origin = 'http://localhost') =>
-    call('/api/resources/report', { method: 'POST', headers: { 'content-type': 'application/json', Origin: origin }, body: JSON.stringify(body) })
+  const report = (body: unknown, origin = 'http://localhost', ip = '') =>
+    call('/api/resources/report', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', Origin: origin, ...(ip ? { 'CF-Connecting-IP': ip } : {}) },
+      body: JSON.stringify(body),
+    })
 
   it('accepts a report on a live entry and dedupes it within a day', async () => {
     await call('/api/resources')
@@ -169,17 +173,47 @@ describe('reporting a problem', () => {
 
   it('stops after 20 reports a day across every entry', async () => {
     await call('/api/resources')
+    // One address each, so the per-address cap is not what stops this.
     for (let i = 0; i < 20; i++) {
-      const res = await report({ id: 'national-988', reason: 'wrong_hours', details: `filler ${i}` })
+      const res = await report({ id: 'national-988', reason: 'wrong_hours', details: `filler ${i}` }, 'http://localhost', `198.51.100.${i + 1}`)
       expect(res.status).toBe(201)
     }
-    // A different entry cannot get around the cap.
-    const blocked = await report({ id: 'national-nami', reason: 'closed', details: 'after the cap' })
+    // A different entry from a new address cannot get around the cap.
+    const blocked = await report({ id: 'national-nami', reason: 'closed', details: 'after the cap' }, 'http://localhost', '203.0.113.9')
     expect(blocked.status).toBe(429)
     expect(((await blocked.json()) as { error: string }).error).toBe('too_many')
 
     const list = (await (await call('/api/admin/reviews/reports')).json()) as { items: unknown[] }
     expect(list.items).toHaveLength(20)
+  })
+
+  it('stops one address after five reports a day, and lets another address through', async () => {
+    await call('/api/resources')
+    for (let i = 0; i < 5; i++) {
+      const res = await report({ id: 'national-988', reason: 'wrong_hours', details: `same address ${i}` }, 'http://localhost', '203.0.113.7')
+      expect(res.status).toBe(201)
+    }
+    const blocked = await report({ id: 'national-988', reason: 'wrong_hours', details: 'same address 6' }, 'http://localhost', '203.0.113.7')
+    expect(blocked.status).toBe(429)
+    const body = (await blocked.json()) as { error: string; message: string }
+    expect(body.error).toBe('too_many')
+    expect(body.message).toContain('tomorrow')
+
+    const other = await report({ id: 'national-988', reason: 'wrong_hours', details: 'another address' }, 'http://localhost', '203.0.113.8')
+    expect(other.status).toBe(201)
+  })
+
+  it('stores a one-way hash of the address, never the address', async () => {
+    await call('/api/resources')
+    const ip = '203.0.113.42'
+    const res = await report({ id: 'national-988', reason: 'wrong_hours', details: 'hash check' }, 'http://localhost', ip)
+    expect(res.status).toBe(201)
+    const rows = await env.DB.prepare(`SELECT ip_hash FROM resource_reports`).all<{ ip_hash: string }>()
+    expect(rows.results).toHaveLength(1)
+    const hash = rows.results[0].ip_hash
+    expect(hash).toMatch(/^[0-9a-f]{64}$/)
+    expect(hash).not.toContain(ip)
+    expect(hash).not.toBe(ip)
   })
 
   it('shows the earlier value through the history route', async () => {

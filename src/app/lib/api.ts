@@ -1,6 +1,21 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
-import type { Conversation, KeyStatus, LedgerEntry, Me, Message, ModelInfo, PublicResources, ResourceReport } from '../../shared/types'
+import type {
+  Conversation,
+  KeyStatus,
+  LedgerEntry,
+  Me,
+  Message,
+  ModerationReport,
+  ModelInfo,
+  MonitorStatus,
+  PublicResources,
+  ResourceReport,
+  Room,
+  RoomMessage,
+  RoomPage,
+  Supporter,
+} from '../../shared/types'
 
 export class ApiError extends Error {
   constructor(
@@ -105,7 +120,167 @@ export function useDeleteKey() {
   })
 }
 
-export const useModels = () => useQuery({ queryKey: ['models'], queryFn: () => api<{ items: ModelInfo[] }>('/models'), staleTime: 60_000 })
+// Group rooms. The list refreshes while it is open, so a new message appears
+// without a reload; the app has no socket layer.
+export const useRooms = () =>
+  useQuery({ queryKey: ['rooms'], queryFn: () => api<{ items: Room[] }>('/rooms'), refetchInterval: 15_000, retry: false })
+
+export function useCreateRoom() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (input: { name: string; topic: string }) => api<{ room: Room }>('/rooms', { method: 'POST', json: input }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ['rooms'] }),
+  })
+}
+
+export const useRoom = (id: string | undefined) =>
+  useQuery({
+    queryKey: ['room', id],
+    queryFn: () => api<RoomPage>(`/rooms/${id}`),
+    enabled: Boolean(id),
+    refetchInterval: 6_000,
+    retry: (count, error) => count < 1 && !(error instanceof ApiError && error.status < 500),
+  })
+
+// An invite link is made once per room and kept. Only the creator or a
+// moderator can ask for it.
+export const useRoomInvite = () =>
+  useMutation({ mutationFn: (id: string) => api<{ code: string; url: string }>(`/rooms/${id}/invite`, { method: 'POST', json: {} }) })
+
+// Opening an invite link: the code resolves to a room, or to a 404.
+export const useRoomByCode = (code: string | undefined) =>
+  useQuery({
+    queryKey: ['room-code', code],
+    queryFn: () => api<{ room: Room }>(`/rooms/by-code/${code}`),
+    enabled: Boolean(code),
+    retry: false,
+  })
+
+export function usePostRoomMessage(roomId: string | undefined) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (body: string) => api<{ message: RoomMessage }>(`/rooms/${roomId}/messages`, { method: 'POST', json: { body } }),
+    onSuccess: ({ message }) => {
+      client.setQueryData<RoomPage>(['room', roomId], (old) => (old ? { ...old, messages: [...old.messages, message] } : old))
+      client.invalidateQueries({ queryKey: ['rooms'] })
+    },
+  })
+}
+
+export function useCloseRoom() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (id: string) => api<{ room: Room }>(`/rooms/${id}`, { method: 'PATCH', json: { closed: true } }),
+    onSuccess: (_, id) => {
+      client.invalidateQueries({ queryKey: ['rooms'] })
+      client.invalidateQueries({ queryKey: ['room', id] })
+    },
+  })
+}
+
+export function useDeleteRoomMessage(roomId: string | undefined) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (messageId: string) => api(`/rooms/${roomId}/messages/${messageId}`, { method: 'DELETE' }),
+    onSuccess: (_, messageId) => {
+      client.setQueryData<RoomPage>(['room', roomId], (old) => (old ? { ...old, messages: old.messages.filter((m) => m.id !== messageId) } : old))
+      client.invalidateQueries({ queryKey: ['rooms'] })
+    },
+  })
+}
+
+// A member flags a room message. The report goes to a moderator and never
+// changes the room by itself.
+export const useReportMessage = () =>
+  useMutation({ mutationFn: (input: { roomId: string; messageId: string; reason: string; details: string }) => api('/reports', { method: 'POST', json: input }) })
+
+export const useModerationReports = () =>
+  useQuery({ queryKey: ['moderation'], queryFn: () => api<{ items: ModerationReport[] }>('/admin/moderation/reports'), retry: false })
+
+export const useCloseModerationReport = () => {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (id: string) => api(`/admin/moderation/reports/${id}`, { method: 'PATCH' }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ['moderation'] }),
+  })
+}
+
+export const useHideReportedMessage = () => {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (id: string) => api(`/admin/moderation/reports/${id}/hide`, { method: 'POST' }),
+    onSuccess: () => {
+      client.invalidateQueries({ queryKey: ['moderation'] })
+      client.invalidateQueries({ queryKey: ['rooms'] })
+      client.invalidateQueries({ queryKey: ['room'] })
+    },
+  })
+}
+
+// The peer supporter directory. Public list, admin edits.
+export const useSupporters = () =>
+  useQuery({ queryKey: ['supporters'], queryFn: () => api<{ items: Supporter[] }>('/supporters'), staleTime: 30_000, retry: 1 })
+export const useAdminSupporters = () =>
+  useQuery({ queryKey: ['admin-supporters'], queryFn: () => api<{ items: Supporter[] }>('/admin/supporters'), retry: false })
+
+export function useSaveSupporter() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (input: Partial<Supporter>) => api<{ id: string }>('/admin/supporters', { method: 'PUT', json: input }),
+    onSuccess: () => {
+      client.invalidateQueries({ queryKey: ['admin-supporters'] })
+      client.invalidateQueries({ queryKey: ['supporters'] })
+    },
+  })
+}
+
+export function useRetireSupporter() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (id: string) => api(`/admin/supporters/${id}`, { method: 'DELETE' }),
+    onSuccess: () => {
+      client.invalidateQueries({ queryKey: ['admin-supporters'] })
+      client.invalidateQueries({ queryKey: ['supporters'] })
+    },
+  })
+}
+
+// Downloads the member's own data as a JSON file. Fetched directly rather
+// than through api(): the response is a file, not a JSON body to parse.
+async function downloadExport(): Promise<void> {
+  const response = await fetch('/api/account/export', {
+    credentials: 'same-origin',
+    headers: { accept: 'application/json' },
+  })
+  if (!response.ok) throw await readError(response)
+  const blob = await response.blob()
+  const url = URL.createObjectURL(blob)
+  const date = new Date().toISOString().slice(0, 10)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = `kinthos-export-${date}.json`
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+  // Give the browser a moment to start the download before the URL is freed.
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
+export const useExportData = () => useMutation({ mutationFn: downloadExport })
+
+export function useDeleteAccount() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: () => api<{ ok: boolean; at: number }>('/account', { method: 'DELETE' }),
+    onSuccess: () => client.clear(),
+  })
+}
+
+export const useMonitor = () =>
+  useQuery({ queryKey: ['monitor'], queryFn: () => api<MonitorStatus>('/admin/monitor'), retry: false, refetchInterval: 30_000 })
+
+export const useModels = () =>
+  useQuery({ queryKey: ['models'], queryFn: () => api<{ items: ModelInfo[]; error?: string }>('/models'), staleTime: 60_000 })
 export const useConversations = () => useQuery({ queryKey: ['conversations'], queryFn: () => api<{ items: Conversation[] }>('/conversations') })
 export const useConversation = (id: string | undefined) =>
   useQuery({

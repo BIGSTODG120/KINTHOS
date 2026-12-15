@@ -5,10 +5,18 @@ import { OfflineHelp } from './components/Offline'
 import { Shell } from './components/Shell'
 import { Spinner, ToastProvider } from './components/ui'
 import { ApiError, useMe } from './lib/api'
+import { AdminModeration } from './pages/AdminModeration'
+import { AdminMonitor } from './pages/AdminMonitor'
 import { AdminReviews } from './pages/AdminReviews'
+import { AdminSupporters } from './pages/AdminSupporters'
 import { Chat } from './pages/Chat'
 import { Landing } from './pages/Landing'
+import { Privacy } from './pages/Privacy'
 import { Resources } from './pages/Resources'
+import { Room, RoomJoin } from './pages/Room'
+import { Rooms } from './pages/Rooms'
+import { Supporters } from './pages/Supporters'
+import { Terms } from './pages/Terms'
 import { Settings } from './pages/Settings'
 import { SetupNeeded, SignIn } from './pages/SignIn'
 
@@ -31,7 +39,13 @@ function Gate() {
         <Route path="app" element={<Chat />} />
         <Route path="c/:id" element={<Chat />} />
         <Route path="settings" element={<Settings />} />
+        <Route path="rooms" element={<Rooms />} />
+        <Route path="rooms/join/:code" element={<RoomJoin />} />
+        <Route path="rooms/:id" element={<Room />} />
         <Route path="admin/reviews" element={<AdminReviews />} />
+        <Route path="admin/moderation" element={<AdminModeration />} />
+        <Route path="admin/supporters" element={<AdminSupporters />} />
+        <Route path="admin/monitor" element={<AdminMonitor />} />
       </Route>
       <Route path="*" element={<Navigate to="/app" replace />} />
     </Routes>
@@ -49,6 +63,9 @@ export function App() {
             {/* Public: the explanation, resources and crisis help. */}
             <Route path="/" element={<Landing />} />
             <Route path="/resources" element={<Resources />} />
+            <Route path="/supporters" element={<Supporters />} />
+            <Route path="/privacy" element={<Privacy />} />
+            <Route path="/terms" element={<Terms />} />
             {/* Signed in: the chat app. */}
             <Route path="/*" element={<Gate />} />
           </Routes>

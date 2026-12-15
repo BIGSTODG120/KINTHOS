@@ -4,14 +4,14 @@ import { ArrowUpRight, KeyRound } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
 
-import { BRAND, DEFAULT_MODEL, FREEBUFF_API_KEYS_URL, MODELS, SUGGESTIONS } from '../../shared/config'
+import { BRAND, DEFAULT_MODEL, FREEBUFF_API_KEYS_URL, MODELS, SUPPORT_OPTIONS } from '../../shared/config'
 import type { Message } from '../../shared/types'
 import { Composer } from '../components/Composer'
 import { BrandArt } from '../components/Shell'
 import { AssistantMessage, UserMessage } from '../components/Message'
 import { ModelPicker } from '../components/ModelPicker'
 import { Spinner, useToast } from '../components/ui'
-import { ApiError, useConversation, useMe, useSetConversationModel } from '../lib/api'
+import { ApiError, useConversation, useMe, useModels, useSetConversationModel } from '../lib/api'
 import { untilLabel } from '../lib/format'
 import { dismissTurn, startTurn, useTurn } from '../lib/turn'
 
@@ -32,6 +32,15 @@ export function Chat() {
     const saved = localStorage.getItem(MODEL_KEY)
     return saved && MODELS.some((m) => m.id === saved) ? saved : DEFAULT_MODEL
   })
+  // The picker follows the server's provider, so a saved id from another
+  // provider is replaced with the first model the server offers.
+  const models = useModels()
+  useEffect(() => {
+    const items = models.data?.items
+    if (!items?.length || items.some((m) => m.id === newModel)) return
+    setNewModel(items[0].id)
+    localStorage.setItem(MODEL_KEY, items[0].id)
+  }, [models.data, newModel])
   // The conversation this page created from "/", so it keeps showing the
   // reply during the moment between the server naming it and the URL changing.
   const owned = useRef<string | null>(null)
@@ -42,6 +51,10 @@ export function Chat() {
   const conversation = page.data?.conversation
   const saved = page.data?.messages ?? []
   const model = conversation?.model ?? newModel
+  // Only a model the server offered is sent. A saved id from another provider
+  // is left out, so the server picks its own first model instead of refusing
+  // the message with "Unknown model".
+  const offeredModel = models.data?.items?.some((m) => m.id === model) ? model : undefined
   const mine = turn !== null && (turn.conversationId === (id ?? null) || (id === undefined && turn.conversationId === owned.current))
   const busy = mine && turn.status !== 'error'
   // The composer opens for the owner's key or the member's own key.
@@ -56,7 +69,7 @@ export function Chat() {
       try {
         await startTurn(
           client,
-          { conversationId: id, content, model },
+          { conversationId: id, content, model: offeredModel },
           {
             onConversation: (created) => {
               owned.current = created.id
@@ -70,17 +83,17 @@ export function Chat() {
         toast(error instanceof Error ? error.message : 'Could not send this message', 'danger')
       }
     },
-    [client, id, model, navigate, toast],
+    [client, id, offeredModel, navigate, toast],
   )
 
   const regenerate = useCallback(async () => {
     if (!id) return
     try {
-      await startTurn(client, { conversationId: id, regenerate: true, model })
+      await startTurn(client, { conversationId: id, regenerate: true, model: offeredModel })
     } catch (error) {
       toast(error instanceof Error ? error.message : 'Could not regenerate', 'danger')
     }
-  }, [client, id, model, toast])
+  }, [client, id, offeredModel, toast])
 
   const changeModel = (next: string) => {
     if (conversation) setConversationModel.mutate({ id: conversation.id, model: next })
@@ -88,6 +101,18 @@ export function Chat() {
       setNewModel(next)
       localStorage.setItem(MODEL_KEY, next)
     }
+  }
+
+  // The chooser fills the composer and does not send. The person can change the
+  // words first, and nothing is spent until they press send.
+  const fill = (text: string) => {
+    setDraft(text)
+    requestAnimationFrame(() => {
+      const el = document.querySelector<HTMLTextAreaElement>('textarea[aria-label="Message"]')
+      if (!el) return
+      el.focus()
+      el.setSelectionRange(text.length, text.length)
+    })
   }
 
   // What the thread shows: the saved messages, plus the turn in flight. While
@@ -146,7 +171,7 @@ export function Chat() {
         <div className="mx-auto w-full max-w-[760px] px-4 pb-6 pt-2 md:px-6">
           {empty ? (
             ai ? (
-              <EmptyState onPick={(text) => void send(text)} disabled={limitReached} />
+              <EmptyState onFill={fill} disabled={limitReached} />
             ) : (
               <SetupCard />
             )
@@ -210,21 +235,22 @@ function Notice({ children }: { children: React.ReactNode }) {
   return <p className="rounded-control bg-surface-2 px-4 py-3 text-center text-[13.5px] text-muted">{children}</p>
 }
 
-function EmptyState({ onPick, disabled }: { onPick: (text: string) => void; disabled: boolean }) {
+function EmptyState({ onFill, disabled }: { onFill: (text: string) => void; disabled: boolean }) {
   return (
     <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }} className="flex min-h-[52vh] flex-col items-center justify-end pb-8 text-center">
       <BrandArt className="mb-7 max-w-[320px]" />
-      <h1 className="text-balance text-[28px] font-semibold tracking-[-0.02em] md:text-[32px]">What can I help with?</h1>
-      <ul className="mt-7 grid w-full gap-2 sm:grid-cols-2">
-        {SUGGESTIONS.map((text) => (
-          <li key={text}>
+      <h1 className="text-balance text-[28px] font-semibold tracking-[-0.02em] md:text-[32px]">What can I help you with?</h1>
+      <p className="mt-2 max-w-[44ch] text-[13.5px] leading-relaxed text-muted">Pick a starting point. It goes into the message box, so you can change the words before you send.</p>
+      <ul className="mt-6 grid w-full gap-2 sm:grid-cols-2">
+        {SUPPORT_OPTIONS.map((option) => (
+          <li key={option.label}>
             <button
               type="button"
               disabled={disabled}
-              onClick={() => onPick(text)}
-              className="h-full w-full rounded-card border border-line bg-surface px-4 py-3 text-left text-[13.5px] leading-snug text-muted shadow-[0_1px_1px_rgb(27_26_23/0.03)] transition-[border-color,color,background-color] hover:border-line-strong hover:text-fg disabled:opacity-50"
+              onClick={() => onFill(option.prompt)}
+              className="h-full w-full rounded-card border border-line bg-surface px-4 py-3 text-left text-[13.5px] font-medium leading-snug text-fg shadow-[0_1px_1px_rgb(27_26_23/0.03)] transition-[border-color,background-color] hover:border-line-strong hover:bg-surface-2/60 disabled:opacity-50"
             >
-              {text}
+              {option.label}
             </button>
           </li>
         ))}
@@ -241,9 +267,11 @@ function SetupCard() {
       <div className="grid size-12 place-items-center rounded-card bg-surface shadow-card">
         <KeyRound className="size-5 text-muted" />
       </div>
-      <h1 className="mt-5 text-[22px] font-semibold tracking-[-0.02em]">Connect the FreeBuff API</h1>
+      <h1 className="mt-5 text-[22px] font-semibold tracking-[-0.02em]">Connect an AI key</h1>
       <p className="mt-2 max-w-sm text-[14px] leading-relaxed text-muted">
-        Add your FreeBuff API key as <code className="rounded-[6px] bg-surface-2 px-1.5 py-0.5 font-mono text-[12.5px] text-fg">FREEBUFF_API_KEY</code> and {BRAND} starts answering.
+        Add a FreeBuff key as <code className="rounded-[6px] bg-surface-2 px-1.5 py-0.5 font-mono text-[12.5px] text-fg">FREEBUFF_API_KEY</code>, or a free Groq key as{' '}
+        <code className="rounded-[6px] bg-surface-2 px-1.5 py-0.5 font-mono text-[12.5px] text-fg">OWNER_AI_KEY</code> with{' '}
+        <code className="rounded-[6px] bg-surface-2 px-1.5 py-0.5 font-mono text-[12.5px] text-fg">OWNER_AI_PROVIDER=groq</code>. {BRAND} starts answering.
       </p>
       <a
         href={FREEBUFF_API_KEYS_URL}
@@ -251,7 +279,7 @@ function SetupCard() {
         rel="noreferrer"
         className="mt-6 inline-flex h-10 items-center gap-1.5 rounded-control bg-accent px-4 text-[14px] font-medium text-ink-soft transition-colors hover:bg-[#5ce6f4]"
       >
-        Get an API key
+        Get a FreeBuff key
         <ArrowUpRight className="size-4" />
       </a>
       <p className="mt-4 text-[12.5px] text-faint">Locally in .env. On FreeBuff Sites, in Secrets.</p>

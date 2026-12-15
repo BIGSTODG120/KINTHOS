@@ -1,6 +1,7 @@
 import { Hono } from 'hono'
 
-import { isModelId } from '../ai'
+import { credentialsFor } from '../keys'
+import { credentialsModels } from '../models'
 import { privateJson } from '../auth'
 import { mapConversation, mapMessage, now } from '../db'
 import type { AppContext } from '../env'
@@ -14,7 +15,9 @@ conversations.get('/', async (c) => {
 
 // A reply row is created empty when generation starts (routes/chat.ts) and
 // filled in at the end. One still empty this long after has been orphaned by
-// a lost connection; it is removed when the conversation is next read.
+// a lost connection; it is removed when the conversation is next read. A row
+// the member stopped on purpose (interrupted = 1) is kept: it counts toward
+// the daily limit, and it is never shown because it has no text.
 const ORPHAN_AFTER = 10 * 60_000
 
 conversations.get('/:id', async (c) => {
@@ -23,7 +26,7 @@ conversations.get('/:id', async (c) => {
   const conversationId = c.req.param('id')
   const [, conversation, messages] = await db.batch([
     db
-      .prepare(`DELETE FROM messages WHERE owner_sub = ? AND conversation_id = ? AND role = 'assistant' AND content = '' AND created_at < ?`)
+      .prepare(`DELETE FROM messages WHERE owner_sub = ? AND conversation_id = ? AND role = 'assistant' AND content = '' AND interrupted = 0 AND created_at < ?`)
       .bind(owner, conversationId, now() - ORPHAN_AFTER),
     db.prepare(`SELECT * FROM conversations WHERE owner_sub = ? AND id = ?`).bind(owner, conversationId),
     db.prepare(`SELECT * FROM messages WHERE owner_sub = ? AND conversation_id = ? AND NOT (role = 'assistant' AND content = '') ORDER BY created_at ASC`).bind(owner, conversationId),
@@ -50,8 +53,12 @@ conversations.patch('/:id', async (c) => {
   }
   let model = existing.model as string
   if (input.model !== undefined) {
-    if (!isModelId(input.model)) return c.json({ error: 'Unknown model.' }, 400)
-    model = input.model
+    // The provider the next reply will use owns the list of valid models.
+    const next = input.model
+    const creds = await credentialsFor(c.env, db, owner)
+    const allowed = creds ? await credentialsModels(creds) : null
+    if (typeof next !== 'string' || !allowed?.some((m) => m.id === next)) return c.json({ error: 'Unknown model.' }, 400)
+    model = next
   }
   await db.prepare(`UPDATE conversations SET title = ?, model = ? WHERE owner_sub = ? AND id = ?`).bind(title, model, owner, conversationId).run()
   const row = await db.prepare(`SELECT * FROM conversations WHERE owner_sub = ? AND id = ?`).bind(owner, conversationId).first<Record<string, unknown>>()

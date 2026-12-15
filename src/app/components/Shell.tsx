@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'motion/react'
-import { Menu as MenuIcon, MoreHorizontal, Pencil, Plus, Settings as SettingsIcon, Trash2, X } from 'lucide-react'
+import { Menu as MenuIcon, MoreHorizontal, Pencil, Plus, Settings as SettingsIcon, Trash2, Users, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate, useParams } from 'react-router'
 
@@ -101,6 +101,15 @@ function Sidebar({ onClose }: { onClose?: () => void }) {
         >
           <Plus className="size-4" />
           New chat
+        </NavLink>
+        <NavLink
+          to="/rooms"
+          className={({ isActive }) =>
+            cx('mt-0.5 flex h-9 items-center gap-2 rounded-control px-3 text-[13.5px] font-medium transition-colors', isActive ? 'bg-surface text-fg shadow-card' : 'text-muted hover:bg-surface hover:text-fg')
+          }
+        >
+          <Users className="size-4" />
+          Group rooms
         </NavLink>
       </div>
       <nav className="scrollbar-thin mt-3 flex-1 overflow-y-auto px-3 pb-3" aria-label="Chats">

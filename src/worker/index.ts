@@ -8,7 +8,11 @@ import { account } from './routes/account'
 import { chat } from './routes/chat'
 import { conversations } from './routes/conversations'
 import { keys } from './routes/keys'
+import { adminModeration, reportMessage } from './moderation'
+import { adminMonitor, monitorSnapshot, noteError } from './monitor'
 import { adminReviews, publicResources } from './reviews'
+import { rooms } from './rooms'
+import { adminSupporters, publicSupporters } from './supporters'
 
 const app = new Hono<AppContext>()
 
@@ -30,10 +34,27 @@ app.get('/api/auth/status', (c) => {
   c.header('Cache-Control', 'private, no-store')
   return c.json({ mode: authMode(c.env, c.req.raw), database: Boolean(c.env.DB), ai: aiConfigured(c.env) })
 })
-app.get('/api/health', (c) => c.json({ ok: true }))
+// Public health probe. No user data and no key, only whether the app can work.
+app.get('/api/health', async (c) => {
+  let database: 'ok' | 'missing' | 'error' = 'missing'
+  if (c.env.DB) {
+    try {
+      await c.env.DB.prepare('SELECT 1').first()
+      database = 'ok'
+    } catch {
+      database = 'error'
+    }
+  }
+  const snap = monitorSnapshot()
+  c.header('Cache-Control', 'no-store')
+  return c.json({ ok: database !== 'error', database, ai: aiConfigured(c.env), errors: snap.errors, lastErrorAt: snap.lastErrorAt, startedAt: snap.startedAt })
+})
 // Public ledger: no sign in, because a crisis number must never sit behind a
 // login form.
 publicResources(app)
+// The peer supporter directory is public for the same reason: someone looking
+// for a person should not have to make an account first.
+publicSupporters(app)
 
 const api = new Hono<AppContext>()
 api.use('*', requireUser, requireDb)
@@ -41,11 +62,16 @@ api.route('/', account)
 api.route('/conversations', conversations)
 api.route('/keys', keys)
 api.route('/admin/reviews', adminReviews)
+api.route('/admin/moderation', adminModeration)
+api.route('/admin/monitor', adminMonitor)
+api.route('/admin/supporters', adminSupporters)
+api.route('/rooms', rooms)
+api.route('/reports', reportMessage)
 api.route('/chat', chat)
 app.route('/api', api)
 
 app.onError((error, c) => {
-  console.error(error)
+  noteError(error, new URL(c.req.url).pathname)
   return c.json({ error: 'Something went wrong.' }, 500)
 })
 app.notFound((c) => (c.req.path.startsWith('/api/') ? c.json({ error: 'Not found.' }, 404) : c.env.ASSETS.fetch(c.req.raw)))

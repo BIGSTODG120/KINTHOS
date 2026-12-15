@@ -2,10 +2,10 @@ import { ArrowUpRight } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 
-import { DAILY_MESSAGE_LIMIT, FREEBUFF_API_KEYS_URL } from '../../shared/config'
+import { DAILY_MESSAGE_LIMIT, OWNER_PROVIDERS } from '../../shared/config'
 import { Avatar, Badge, Button, ConfirmDialog, useToast } from '../components/ui'
 import { ApiError } from '../lib/api'
-import { useDeleteAllConversations, useDeleteKey, useKeys, useMe, useSaveKey } from '../lib/api'
+import { useDeleteAccount, useDeleteAllConversations, useDeleteKey, useExportData, useKeys, useMe, useSaveKey } from '../lib/api'
 import { Input } from '../components/ui'
 import { untilLabel } from '../lib/format'
 
@@ -14,7 +14,10 @@ export function Settings() {
   const toast = useToast()
   const navigate = useNavigate()
   const [confirm, setConfirm] = useState(false)
+  const [confirmAccount, setConfirmAccount] = useState(false)
   const clear = useDeleteAllConversations()
+  const exportData = useExportData()
+  const deleteAccount = useDeleteAccount()
   const keys = useKeys()
   const saveKey = useSaveKey()
   const removeKey = useDeleteKey()
@@ -23,11 +26,11 @@ export function Settings() {
   if (!me) return null
   const connections: { label: string; ok: boolean; detail: string; action?: React.ReactNode }[] = [
     {
-      label: 'FreeBuff API',
+      label: `${OWNER_PROVIDERS[me.capabilities.aiProvider].name} API`,
       ok: me.capabilities.ai,
-      detail: me.capabilities.ai ? 'FREEBUFF_API_KEY is set' : 'FREEBUFF_API_KEY is not set',
+      detail: me.capabilities.ai ? `The ${OWNER_PROVIDERS[me.capabilities.aiProvider].name} key is set` : 'No owner API key is set',
       action: me.capabilities.ai ? undefined : (
-        <a href={FREEBUFF_API_KEYS_URL} target="_blank" rel="noreferrer" className="inline-flex h-8 items-center gap-1 rounded-tile px-2.5 text-[13px] font-medium text-fg transition-colors hover:bg-surface-2">
+        <a href={OWNER_PROVIDERS[me.capabilities.aiProvider].keysUrl} target="_blank" rel="noreferrer" className="inline-flex h-8 items-center gap-1 rounded-tile px-2.5 text-[13px] font-medium text-fg transition-colors hover:bg-surface-2">
           Get a key
           <ArrowUpRight className="size-3.5" />
         </a>
@@ -77,16 +80,25 @@ export function Settings() {
 
         {me.capabilities.admin && (
           <section className="mt-8">
-            <h2 className="text-[13.5px] font-semibold">Resource ledger</h2>
-            <div className="mt-3 flex items-center justify-between gap-4 rounded-card bg-surface p-4 shadow-card">
-              <div>
-                <p className="text-[13.5px] font-medium">Add and re-date state entries</p>
-                <p className="mt-0.5 text-[12.5px] text-faint">Every save stamps today’s date and your name.</p>
-              </div>
-              <Link to="/admin/reviews" className="inline-flex h-9 items-center rounded-tile bg-surface-2 px-3 text-[13px] font-medium text-fg hover:bg-raised">
-                Open
-              </Link>
-            </div>
+            <h2 className="text-[13.5px] font-semibold">Moderation</h2>
+            <ul className="mt-3 divide-y divide-line rounded-card bg-surface shadow-card">
+              {[
+                { to: '/admin/reviews', title: 'Resource ledger', note: 'Add and re-date state entries. Every save stamps today’s date and your name.' },
+                { to: '/admin/moderation', title: 'Flagged messages', note: 'Read a reported room message, hide it, or close the report.' },
+                { to: '/admin/supporters', title: 'Peer supporter directory', note: 'Add a person only after they agree and the credential is checked.' },
+                { to: '/admin/monitor', title: 'Status', note: 'Database, AI key, error count and row counts for this worker instance.' },
+              ].map((item) => (
+                <li key={item.to} className="flex items-center justify-between gap-4 px-4 py-3">
+                  <div className="min-w-0">
+                    <p className="text-[13.5px] font-medium">{item.title}</p>
+                    <p className="mt-0.5 text-[12.5px] leading-relaxed text-faint">{item.note}</p>
+                  </div>
+                  <Link to={item.to} className="inline-flex h-8 shrink-0 items-center rounded-tile bg-surface-2 px-3 text-[13px] font-medium text-fg hover:bg-raised">
+                    Open
+                  </Link>
+                </li>
+              ))}
+            </ul>
           </section>
         )}
 
@@ -201,10 +213,42 @@ export function Settings() {
           <h2 className="text-[13.5px] font-semibold">Data</h2>
           <div className="mt-3 flex items-center justify-between gap-4 rounded-card bg-surface p-4 shadow-card">
             <div>
+              <p className="text-[13.5px] font-medium">Export your data</p>
+              <p className="mt-0.5 text-[12.5px] leading-relaxed text-faint">Downloads a JSON file of your chats, messages, rooms and usage. It holds no API keys.</p>
+            </div>
+            <Button
+              disabled={exportData.isPending}
+              onClick={() =>
+                exportData.mutate(undefined, {
+                  onSuccess: () => toast('Export downloaded'),
+                  onError: (error) => toast(error instanceof ApiError ? error.message : 'Could not export your data', 'danger'),
+                })
+              }
+            >
+              {exportData.isPending ? 'Preparing' : 'Export'}
+            </Button>
+          </div>
+          <div className="mt-3 flex items-center justify-between gap-4 rounded-card bg-surface p-4 shadow-card">
+            <div>
               <p className="text-[13.5px] font-medium">Delete all chats</p>
               <p className="text-[12.5px] text-faint">Removes every conversation and message.</p>
             </div>
             <Button variant="danger" onClick={() => setConfirm(true)}>
+              Delete
+            </Button>
+          </div>
+        </section>
+
+        <section className="mt-8">
+          <h2 className="text-[13.5px] font-semibold">Delete account</h2>
+          <div className="mt-3 flex items-center justify-between gap-4 rounded-card bg-surface p-4 shadow-card">
+            <div>
+              <p className="text-[13.5px] font-medium">Delete your account data</p>
+              <p className="mt-0.5 text-[12.5px] leading-relaxed text-faint">
+                Removes your chats, messages, saved key and room posts. Your rooms are closed. Reports stay as the record.
+              </p>
+            </div>
+            <Button variant="danger" onClick={() => setConfirmAccount(true)}>
               Delete
             </Button>
           </div>
@@ -225,6 +269,24 @@ export function Settings() {
               navigate('/app')
             },
             onError: () => toast('Could not delete your chats', 'danger'),
+          })
+        }
+      />
+      <ConfirmDialog
+        open={confirmAccount}
+        onClose={() => setConfirmAccount(false)}
+        title="Delete your account data?"
+        description="Your chats, messages, saved API key and room posts are removed. Your rooms are closed. Resource and moderator reports stay as the record. Signing in again starts you empty."
+        confirmLabel="Delete my data"
+        loading={deleteAccount.isPending}
+        onConfirm={() =>
+          deleteAccount.mutate(undefined, {
+            onSuccess: () => {
+              setConfirmAccount(false)
+              toast('Account data deleted')
+              navigate('/')
+            },
+            onError: () => toast('Could not delete the account data', 'danger'),
           })
         }
       />

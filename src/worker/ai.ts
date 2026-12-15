@@ -3,7 +3,7 @@
 // supports it, with the API's errors turned into messages the app can show.
 // The key is read from env here and nowhere else.
 
-import { FREEBUFF_API_URL, MAX_OUTPUT_TOKENS, MODELS, type ModelId } from '../shared/config'
+import { MAX_OUTPUT_TOKENS, OWNER_PROVIDERS, PROVIDER_MODELS, modelsFor, type AiProviderId, type ModelId } from '../shared/config'
 import type { Env } from './env'
 
 export type ChatMessage = { role: 'system' | 'user' | 'assistant'; content: string }
@@ -18,15 +18,27 @@ export class AiError extends Error {
   }
 }
 
-export const aiConfigured = (env: Env) => Boolean(env.FREEBUFF_API_KEY)
+/** The provider the owner's key belongs to. FreeBuff unless OWNER_AI_PROVIDER says Groq. */
+export const ownerProvider = (env: Env): AiProviderId => (env.OWNER_AI_PROVIDER === 'groq' ? 'groq' : 'freebuff')
 
-const apiBase = (env: Env) => (env.FREEBUFF_API_BASE_URL || FREEBUFF_API_URL).replace(/\/$/, '')
+/** The owner's key. OWNER_AI_KEY wins, so a Groq key never sits in a FreeBuff name. */
+export const ownerKey = (env: Env) => env.OWNER_AI_KEY || env.FREEBUFF_API_KEY
+
+export const aiConfigured = (env: Env) => Boolean(ownerKey(env))
+
+const apiBase = (env: Env) =>
+  (ownerProvider(env) === 'freebuff' && env.FREEBUFF_API_BASE_URL ? env.FREEBUFF_API_BASE_URL : OWNER_PROVIDERS[ownerProvider(env)].baseUrl).replace(/\/$/, '')
 
 function headers(key: string): HeadersInit {
   return { authorization: `Bearer ${key}`, 'content-type': 'application/json', accept: 'application/json' }
 }
 
-export const isModelId = (value: unknown): value is ModelId => MODELS.some((m) => m.id === value)
+export const isModelFor = (provider: string, value: unknown): value is string =>
+  typeof value === 'string' && modelsFor(provider).some((m) => m.id === value)
+
+/** Any model this app knows, for a stored conversation whose provider may have changed. */
+export const isKnownModel = (value: unknown): value is string =>
+  typeof value === 'string' && Object.values(PROVIDER_MODELS).some((models) => models.some((m) => m.id === value))
 
 // What the API offers, cached per isolate. Only the models in MODELS are kept;
 // the API lists hundreds. A failed fetch yields null and the app carries on
@@ -37,18 +49,22 @@ let modelCache: { at: number; models: Map<string, Capabilities> } | undefined
 let modelInflight: Promise<Map<string, Capabilities> | null> | undefined
 
 export function availableModels(env: Env): Promise<Map<string, Capabilities> | null> {
+  // Only the FreeBuff API answers this shape. Other providers are assumed to
+  // offer every model in their list, and to stream.
+  if (ownerProvider(env) !== 'freebuff') return Promise.resolve(null)
   if (modelCache && Date.now() - modelCache.at < MODELS_TTL) return Promise.resolve(modelCache.models)
   modelInflight ??= (async () => {
     try {
+      const key = ownerKey(env)
       const response = await fetch(`${apiBase(env)}/models`, {
-        headers: env.FREEBUFF_API_KEY ? { authorization: `Bearer ${env.FREEBUFF_API_KEY}` } : {},
+        headers: key ? { authorization: `Bearer ${key}` } : {},
         signal: AbortSignal.timeout(8_000),
       })
       if (!response.ok) return null
       const body = (await response.json()) as { data?: { id: string; capabilities?: { streaming?: boolean } }[] }
       const models = new Map<string, Capabilities>()
       for (const model of body.data ?? []) {
-        if (isModelId(model.id)) models.set(model.id, { streaming: Boolean(model.capabilities?.streaming) })
+        if (isModelFor('freebuff', model.id)) models.set(model.id, { streaming: Boolean(model.capabilities?.streaming) })
       }
       modelCache = { at: Date.now(), models }
       return models
@@ -73,7 +89,7 @@ async function failure(response: Response): Promise<AiError> {
     /* not JSON */
   }
   const status = response.status
-  if (status === 401) return new AiError('invalid_key', 'The API key was rejected. Check the key in Settings, or FREEBUFF_API_KEY.', 503)
+  if (status === 401) return new AiError('invalid_key', 'The API key was rejected. Check the key in Settings, or OWNER_AI_KEY.', 503)
   if (status === 402) return new AiError('no_credits', 'This app is out of API credits.', 503)
   if (status === 403 && code === 'model_not_allowed') return new AiError('model_not_allowed', 'The API key cannot use this model.', 503)
   if (status === 403) return new AiError('key_disabled', 'The API key is paused or disabled.', 503)
@@ -90,13 +106,14 @@ async function failure(response: Response): Promise<AiError> {
  */
 export async function* complete(
   env: Env,
-  input: { model: ModelId; messages: ChatMessage[]; signal?: AbortSignal; credentials: { key: string; base: string; member: boolean } },
+  input: { model: ModelId; messages: ChatMessage[]; signal?: AbortSignal; credentials: { key: string; base: string; member: boolean; provider: string } },
 ): AsyncGenerator<string> {
   // A member's own provider is assumed to stream: every OpenAI-compatible
   // provider this app accepts does, and the non-streaming path needs no model
   // list.
   const capabilities = input.credentials.member ? null : await availableModels(env)
-  const stream = input.credentials.member ? true : (capabilities?.get(input.model)?.streaming ?? false)
+  // A member's provider and Groq both stream. FreeBuff is asked first.
+  const stream = input.credentials.member || input.credentials.provider !== 'freebuff' ? true : (capabilities?.get(input.model)?.streaming ?? false)
   const timeout = AbortSignal.timeout(240_000)
   const signal = input.signal ? AbortSignal.any([input.signal, timeout]) : timeout
 
