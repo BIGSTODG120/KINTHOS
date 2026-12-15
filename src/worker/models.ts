@@ -39,9 +39,10 @@ export async function credentialsModels(creds: Credentials): Promise<ModelOption
   try {
     const response = await fetch(`${creds.base}/models`, {
       headers: { authorization: `Bearer ${creds.key}` },
+      redirect: 'manual',
       signal: AbortSignal.timeout(8_000),
     })
-    if (response.ok) {
+    if (response.ok && (!response.url || response.url.startsWith(creds.base))) {
       const body = (await response.json()) as { data?: { id?: string }[] }
       const ids = new Set<string>()
       for (const model of body.data ?? []) {

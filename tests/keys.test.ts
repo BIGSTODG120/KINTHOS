@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test'
 
-import { decryptKey, encryptKey, keysAvailable, providerById, PROVIDERS } from '../src/worker/keys'
+import { decryptKey, encryptKey, keyContext, keyLooksValid, keysAvailable, providerById, PROVIDERS } from '../src/worker/keys'
 import type { Env } from '../src/worker/env'
 
 const SECRET = 'test-secret-that-is-at-least-32-chars-long'
@@ -35,6 +35,30 @@ describe('member key encryption', () => {
     expect(keysAvailable(env)).toBe(true)
     expect(keysAvailable({ KEY_ENCRYPTION_SECRET: 'short' } as Env)).toBe(false)
     expect(keysAvailable({} as Env)).toBe(false)
+  })
+
+  it('binds the ciphertext to one member and one provider', async () => {
+    const plain = 'sk-test-1234567890abcdef'
+    const context = keyContext('alice', 'openai')
+    const { iv, ciphertext } = await encryptKey(SECRET, plain, context)
+    expect(await decryptKey(SECRET, iv, ciphertext, context)).toBe(plain)
+    // A row copied to another member or another provider does not decrypt.
+    await expect(decryptKey(SECRET, iv, ciphertext, keyContext('bob', 'openai'))).rejects.toThrow()
+    await expect(decryptKey(SECRET, iv, ciphertext, keyContext('alice', 'groq'))).rejects.toThrow()
+    await expect(decryptKey(SECRET, iv, ciphertext)).rejects.toThrow()
+  })
+})
+
+describe('the shape of a pasted key', () => {
+  it('accepts printable key text and refuses spaces, short text and other characters', () => {
+    expect(keyLooksValid('sk-proj-1234567890abcdef')).toBe(true)
+    expect(keyLooksValid('gsk_1234567890123456')).toBe(true)
+    expect(keyLooksValid('short')).toBe(false)
+    expect(keyLooksValid('sk-test key with space')).toBe(false)
+    expect(keyLooksValid('sk-test-1234567890\nabc')).toBe(false)
+    expect(keyLooksValid('sk-test-1234567890éabc')).toBe(false)
+    expect(keyLooksValid(42)).toBe(false)
+    expect(keyLooksValid(null)).toBe(false)
   })
 })
 

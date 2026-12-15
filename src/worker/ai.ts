@@ -130,6 +130,12 @@ export async function* complete(
     if (timeout.aborted) throw new AiError('timeout', 'The model took too long to answer.', 504)
     throw new AiError('network', input.credentials.member ? 'Could not reach your API provider.' : 'Could not reach the Freebuff API.', 503)
   }
+  // A redirect that left the configured provider host is refused: the key
+  // must only ever reach that host.
+  const expectedBase = input.credentials.member ? input.credentials.base : apiBase(env)
+  if (response.url && !response.url.startsWith(expectedBase)) {
+    throw new AiError('redirected', 'The API redirected the request to another address, so it was refused.', 502)
+  }
   if (!response.ok) throw await failure(response)
 
   if (!stream) {

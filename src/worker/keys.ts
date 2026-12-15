@@ -27,6 +27,13 @@ export const PROVIDERS: Provider[] = [
 
 export const providerById = (id: string) => PROVIDERS.find((p) => p.id === id)
 
+/** A key pasted in Settings must be 16 to 300 printable ASCII characters with no spaces. */
+export const keyLooksValid = (value: unknown): value is string =>
+  typeof value === 'string' && /^[\x21-\x7e]{16,300}$/.test(value)
+
+/** Binds the ciphertext to one member and one provider. A copied row will not decrypt. */
+export const keyContext = (owner: string, provider: string) => `member-key:v1:${owner}:${provider}`
+
 const enc = new TextEncoder()
 const dec = new TextDecoder()
 
@@ -54,14 +61,18 @@ function aesKey(secret: string): Promise<CryptoKey> {
   return key
 }
 
-export async function encryptKey(secret: string, plain: string): Promise<{ iv: string; ciphertext: string }> {
+export async function encryptKey(secret: string, plain: string, context?: string): Promise<{ iv: string; ciphertext: string }> {
   const iv = crypto.getRandomValues(new Uint8Array(new ArrayBuffer(12)))
-  const ciphertext = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await aesKey(secret), enc.encode(plain))
+  const params: AesGcmParams = { name: 'AES-GCM', iv }
+  if (context) params.additionalData = enc.encode(context)
+  const ciphertext = await crypto.subtle.encrypt(params, await aesKey(secret), enc.encode(plain))
   return { iv: toBase64(iv), ciphertext: toBase64(new Uint8Array(ciphertext)) }
 }
 
-export async function decryptKey(secret: string, iv: string, ciphertext: string): Promise<string> {
-  const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: fromBase64(iv) }, await aesKey(secret), fromBase64(ciphertext))
+export async function decryptKey(secret: string, iv: string, ciphertext: string, context?: string): Promise<string> {
+  const params: AesGcmParams = { name: 'AES-GCM', iv: fromBase64(iv) }
+  if (context) params.additionalData = enc.encode(context)
+  const plain = await crypto.subtle.decrypt(params, await aesKey(secret), fromBase64(ciphertext))
   return dec.decode(plain)
 }
 
@@ -92,14 +103,35 @@ export interface Credentials {
  */
 export async function credentialsFor(env: Env, db: D1Database, owner: string): Promise<Credentials | null> {
   const row = await getMemberKey(db, owner)
-  if (row) {
-    if (!keysAvailable(env)) return null
-    try {
-      return { key: await decryptKey(env.KEY_ENCRYPTION_SECRET!, row.iv, row.ciphertext), base: row.base_url, member: true, provider: row.provider }
-    } catch (error) {
-      // A wrong secret after a redeploy must not take the app down. Fall back
-      // to the owner key and let the member replace theirs.
-      console.error('member key could not be decrypted', error)
+  if (row && keysAvailable(env)) {
+    // The provider comes from the fixed list, never from the stored row, so a
+    // changed database row cannot point an outbound request at another host.
+    const provider = providerById(row.provider)
+    if (!provider) {
+      console.error('member key row has an unknown provider')
+    } else {
+      const secret = env.KEY_ENCRYPTION_SECRET!
+      const context = keyContext(owner, provider.id)
+      try {
+        const key = await decryptKey(secret, row.iv, row.ciphertext, context)
+        return { key, base: provider.baseUrl, member: true, provider: provider.id }
+      } catch {
+        // Rows written before the member and provider were bound to the
+        // ciphertext still decrypt once, then they are re-bound in place.
+        try {
+          const key = await decryptKey(secret, row.iv, row.ciphertext)
+          const next = await encryptKey(secret, key, context)
+          await db
+            .prepare(`UPDATE member_keys SET base_url = ?, iv = ?, ciphertext = ? WHERE owner_sub = ? AND provider = ?`)
+            .bind(provider.baseUrl, next.iv, next.ciphertext, owner, provider.id)
+            .run()
+          return { key, base: provider.baseUrl, member: true, provider: provider.id }
+        } catch {
+          // A wrong secret after a redeploy must not take the app down. Fall
+          // back to the owner key and let the member replace theirs.
+          console.error('member key could not be decrypted')
+        }
+      }
     }
   }
   const key = env.OWNER_AI_KEY || env.FREEBUFF_API_KEY

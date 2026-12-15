@@ -17,6 +17,16 @@ Include what you did, what happened, and what part of the app it touches. Do not
 - A message or name that runs script in another member's browser.
 - A member key that can be read back in plain text.
 
+## How a member API key is kept
+
+- A key pasted in Settings is sent over HTTPS and checked once with the chosen provider before it is stored.
+- Only OpenAI, Groq, Together and OpenRouter are accepted. The base URL comes from that fixed list, never from the browser or a stored row, and provider redirects are refused.
+- The key is encrypted with AES-256-GCM. The encryption key is derived from `KEY_ENCRYPTION_SECRET` (32 characters or more). Each save uses a fresh random IV. The ciphertext is bound to the member's account id and the provider, so a copied row does not decrypt.
+- The browser gets back the provider, the last four characters and the date. It never gets the key or the ciphertext.
+- Saving a key makes one provider call. Each member is limited to 10 saves a minute in one worker instance.
+- Removing a key deletes its row. Account deletion deletes it too.
+- The key is decrypted on the server only for that member's replies. The operator can read it while a reply runs, so this is encryption at rest, not end-to-end secrecy from the server.
+
 ## Known limits, stated on purpose
 
 - Message text is not end-to-end encrypted. The operator can read stored messages.

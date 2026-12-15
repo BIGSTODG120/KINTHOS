@@ -58,7 +58,7 @@ export function Privacy() {
 
       <Section title="Your API key">
         <p>
-          If you add your own provider key in Settings, it is checked once with that provider and then encrypted before it is stored. The key itself is never sent back to the browser. Only the last four characters are shown. Removing the key deletes the stored value.
+          If you add your own provider key in Settings, it is sent from your browser over HTTPS, checked once with that provider, then encrypted with AES-GCM before it is stored. The encryption key comes from the server secret KEY_ENCRYPTION_SECRET and the ciphertext is tied to your account and that provider, so a copied row from another account will not decrypt. The key is decrypted on the server only to call your provider for your replies. It is not written to logs and never sent back to the browser. Only the last four characters are shown. Removing the key deletes the stored value, and account deletion removes it too.
         </p>
       </Section>
 
@@ -101,6 +101,7 @@ export function Privacy() {
 
       <Section title="What changed">
         <p>This page now names the Export your data button in Settings and what the JSON file holds.</p>
+        <p>This page now describes how a member API key is encrypted and tied to the member and provider.</p>
         <p>This page now says a member can set the display name shown in rooms in Settings, and that rooms and messages keep the name they were made with.</p>
         <p>This page now says the resource report form keeps a one-way hash of the sender's IP address, used only to count reports in a 24 hour window, and never the raw address.</p>
         <p>This page now names NYTHIS OBSIDIAN AI INC as the operator and the AGPL-3.0-only license of the code.</p>

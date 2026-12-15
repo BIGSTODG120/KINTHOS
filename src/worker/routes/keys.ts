@@ -6,11 +6,27 @@ import { Hono, type Context } from 'hono'
 
 import type { KeyStatus } from '../../shared/types'
 import { privateJson } from '../auth'
-import { getMemberKey, keysAvailable, encryptKey, PROVIDERS, providerById } from '../keys'
+import { getMemberKey, keyContext, keyLooksValid, keysAvailable, encryptKey, PROVIDERS, providerById } from '../keys'
 import { now } from '../db'
 import type { AppContext } from '../env'
 
 export const keys = new Hono<AppContext>()
+
+// Each save attempt makes one outbound call to the provider. Ten a minute per
+// member is plenty for a real person and stops a loop from hammering it.
+const attempts = new Map<string, number[]>()
+const MAX_ATTEMPTS = 10
+const ATTEMPT_WINDOW = 60_000
+const overAttempts = (owner: string) => {
+  const recent = (attempts.get(owner) ?? []).filter((at) => Date.now() - at < ATTEMPT_WINDOW)
+  if (recent.length >= MAX_ATTEMPTS) {
+    attempts.set(owner, recent)
+    return true
+  }
+  recent.push(Date.now())
+  attempts.set(owner, recent)
+  return false
+}
 
 const statusOf = async (c: Context<AppContext>): Promise<KeyStatus> => {
   const available = keysAvailable(c.env)
@@ -32,20 +48,29 @@ keys.put('/', async (c) => {
   const provider = typeof body.provider === 'string' ? providerById(body.provider) : undefined
   if (!provider) return c.json({ error: 'provider', message: 'Choose a provider.' }, 400)
   const apiKey = typeof body.apiKey === 'string' ? body.apiKey.trim() : ''
-  if (apiKey.length < 16 || apiKey.length > 300 || /\s/.test(apiKey)) {
-    return c.json({ error: 'key', message: 'That does not look like an API key.' }, 400)
+  if (!keyLooksValid(apiKey)) {
+    return c.json({ error: 'key', message: 'That does not look like an API key. Paste the key from the provider with no spaces.' }, 400)
+  }
+  const owner = c.get('user').sub
+  if (overAttempts(owner)) {
+    return c.json({ error: 'slow_down', message: 'Too many key checks. Wait a minute and try again.' }, 429)
   }
 
   // Prove the key works before storing it, so a typo fails here and not in the
-  // middle of someone's hard conversation.
+  // middle of someone's hard conversation. A redirect is not followed: the
+  // key must only travel to the fixed provider host.
   let check: Response
   try {
     check = await fetch(`${provider.baseUrl}/models`, {
       headers: { authorization: `Bearer ${apiKey}` },
+      redirect: 'manual',
       signal: AbortSignal.timeout(10_000),
     })
   } catch {
     return c.json({ error: 'unreachable', message: `Could not reach ${provider.name}. Try again.` }, 400)
+  }
+  if ((check.status >= 300 && check.status < 400) || (check.url && !check.url.startsWith(provider.baseUrl))) {
+    return c.json({ error: 'redirected', message: `${provider.name} tried to send the request to another address. The key was not stored.` }, 400)
   }
   if (check.status === 401 || check.status === 403) {
     return c.json({ error: 'invalid_key', message: `${provider.name} rejected this key.` }, 400)
@@ -54,9 +79,8 @@ keys.put('/', async (c) => {
     return c.json({ error: 'provider_error', message: `${provider.name} answered with ${check.status}. Try again later.` }, 400)
   }
 
-  const { iv, ciphertext } = await encryptKey(c.env.KEY_ENCRYPTION_SECRET!, apiKey)
+  const { iv, ciphertext } = await encryptKey(c.env.KEY_ENCRYPTION_SECRET!, apiKey, keyContext(owner, provider.id))
   const db = c.get('db')
-  const owner = c.get('user').sub
   await db
     .prepare(`INSERT INTO member_keys (owner_sub, provider, base_url, iv, ciphertext, last4, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(owner_sub) DO UPDATE SET provider = excluded.provider, base_url = excluded.base_url, iv = excluded.iv, ciphertext = excluded.ciphertext, last4 = excluded.last4, created_at = excluded.created_at`)

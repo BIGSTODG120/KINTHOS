@@ -28,7 +28,7 @@ It is not therapy, not an emergency service, and not a 24/7 hotline.
 - **Peer supporter directory**: a public page that stays empty until an admin adds a real person who agreed to be listed, with the credential, who issued it and the date it was checked. Contact goes straight to that person. There is no in-app handoff yet.
 - **Privacy and terms pages** written from the code. They say plainly that a lawyer has not reviewed them, and name the operator and the AGPL-3.0-only license.
 - **Settings**: usage and reset time, connection status, admin tools, a display name, a JSON data export and deletion. The display name is what rooms show. It is separate from the FreeBuff sign-in name, and rooms keep the name they were made with. Export downloads the member's display name, sign-in name and email, account id, usage, conversations, messages, opened rooms and own room posts. It never includes API keys. Account deletion removes chats, messages, the saved key and room posts, deletes empty rooms the member opened, closes rooms others wrote in, and keeps the resource ledger and every report as the record.
-- **Member API keys**: a member can bring an OpenAI-compatible key for OpenAI, Groq, Together or OpenRouter. Each key is checked with that provider, encrypted with AES-GCM and never sent back to the browser.
+- **Member API keys**: a member can bring an OpenAI-compatible key for OpenAI, Groq, Together or OpenRouter, pasted in Settings, no env file needed. The key is sent over HTTPS, checked once with that provider, encrypted with AES-256-GCM under `KEY_ENCRYPTION_SECRET`, and the ciphertext is tied to that member and provider. Only the last four characters are shown. The key is never sent back to the browser and never written to logs. Without `KEY_ENCRYPTION_SECRET` the app refuses to store a member key and says so.
 - **Installable web app**: manifest, icons, offline shell, and an offline crisis bar with 988 and 911 on every page.
 - **Report limits**: 20 resource reports a day for the whole app and 5 a day from one IP address. Only a SHA-256 hash of the address with a fixed prefix is stored. Never the raw IP.
 - **Monitoring**: one JSON log line per server error, a public health probe, and a moderator status page for the worker instance.
@@ -74,6 +74,8 @@ OWNER_AI_KEY=gsk_...
 The model picker then offers Groq's models. The free tier has a small daily limit, so use it to test, not to launch. Groq's terms say API inputs and outputs are not used for training unless you allow it, and not kept by default.
 
 The rest of the setup is in `.env.example`: `KEY_ENCRYPTION_SECRET` (32 characters or more, random) to store member keys, `ADMIN_EMAILS` for the moderator pages, and `FREEBUFF_CLIENT_ID`, `FREEBUFF_ISSUER`, `APP_ORIGIN` for real sign-in on a deployed site. Without those three a deployed site refuses every sign-in.
+
+A member key pasted in Settings never touches `.env`. It is checked once with its provider, encrypted with a fresh random IV, and tied to the member and the provider. Provider redirects are refused and one member can try 10 saves a minute. Removing the key or deleting the account deletes the stored row. The key is decrypted on the server only to call the provider for that member's replies.
 
 ## Routes
 Public: `/`, `/resources`, `/supporters`, `/privacy`, `/terms`
