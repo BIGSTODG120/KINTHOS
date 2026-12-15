@@ -1,4 +1,4 @@
-import { ArrowLeft, Check, Mail, Phone } from 'lucide-react'
+import { ArrowLeft, Check, LifeBuoy, Mail, Phone } from 'lucide-react'
 import { Link } from 'react-router'
 
 import { stateName } from '../../shared/states'
@@ -18,10 +18,16 @@ export function Supporters() {
     <div className="min-h-dvh">
       <header className="relative z-20 mx-auto flex h-16 w-full max-w-[880px] items-center justify-between gap-3 px-5 sm:px-8">
         <Logo to="/" />
-        <Link to="/" className="inline-flex h-9 items-center gap-1.5 rounded-control px-2.5 text-[13px] font-medium text-muted hover:bg-surface hover:text-fg">
-          <ArrowLeft className="size-4" />
-          Back
-        </Link>
+        <span className="flex items-center gap-1">
+          <a href="tel:988" className="inline-flex h-9 items-center gap-1.5 rounded-control px-2.5 text-[13px] font-semibold text-warning hover:bg-warning-soft">
+            <LifeBuoy className="size-4" />
+            Call 988
+          </a>
+          <Link to="/" className="inline-flex h-9 items-center gap-1.5 rounded-control px-2.5 text-[13px] font-medium text-muted hover:bg-surface hover:text-fg">
+            <ArrowLeft className="size-4" />
+            Back
+          </Link>
+        </span>
       </header>
 
       <main className="mx-auto w-full max-w-[880px] px-5 pb-20 pt-4 sm:px-8">

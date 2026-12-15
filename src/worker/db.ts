@@ -154,7 +154,11 @@ const SCHEMA = [
 // Columns added after a table first shipped. D1 has no migration tool, so each
 // one is added only when it is missing. A second call is a no-op. Keep the
 // matching index here too, because it needs the column to exist first.
-const COLUMNS = [{ table: 'resource_reports', column: 'ip_hash', sql: `ALTER TABLE resource_reports ADD COLUMN ip_hash TEXT` }]
+const COLUMNS = [
+  { table: 'resource_reports', column: 'ip_hash', sql: `ALTER TABLE resource_reports ADD COLUMN ip_hash TEXT` },
+  // The name a member chooses to show in rooms, separate from the sign-in name.
+  { table: 'users', column: 'display_name', sql: `ALTER TABLE users ADD COLUMN display_name TEXT` },
+]
 const LATE_INDEXES = [`CREATE INDEX IF NOT EXISTS resource_reports_ip ON resource_reports(ip_hash, created_at)`]
 
 const ready = new WeakMap<D1Database, Promise<void>>()

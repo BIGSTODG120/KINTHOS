@@ -1,12 +1,10 @@
 import { ArrowUpRight } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 
 import { DAILY_MESSAGE_LIMIT, OWNER_PROVIDERS } from '../../shared/config'
-import { Avatar, Badge, Button, ConfirmDialog, useToast } from '../components/ui'
-import { ApiError } from '../lib/api'
-import { useDeleteAccount, useDeleteAllConversations, useDeleteKey, useExportData, useKeys, useMe, useSaveKey } from '../lib/api'
-import { Input } from '../components/ui'
+import { Avatar, Badge, Button, ConfirmDialog, Input, useToast } from '../components/ui'
+import { ApiError, useDeleteAccount, useDeleteAllConversations, useDeleteKey, useExportData, useKeys, useMe, useSaveKey, useUpdateName } from '../lib/api'
 import { untilLabel } from '../lib/format'
 
 export function Settings() {
@@ -61,6 +59,7 @@ export function Settings() {
               <Badge tone="warning">Development user</Badge>
             )}
           </div>
+          <DisplayNameForm current={me.user.name ?? ''} signInName={me.user.signInName} />
         </section>
 
         <section className="mt-8">
@@ -245,7 +244,7 @@ export function Settings() {
             <div>
               <p className="text-[13.5px] font-medium">Delete your account data</p>
               <p className="mt-0.5 text-[12.5px] leading-relaxed text-faint">
-                Removes your chats, messages, saved key and room posts. Your rooms are closed. Reports stay as the record.
+                Removes your chats, messages, saved key and room posts. Empty rooms you opened are deleted. Rooms other people wrote in are closed. Reports stay as the record.
               </p>
             </div>
             <Button variant="danger" onClick={() => setConfirmAccount(true)}>
@@ -276,7 +275,7 @@ export function Settings() {
         open={confirmAccount}
         onClose={() => setConfirmAccount(false)}
         title="Delete your account data?"
-        description="Your chats, messages, saved API key and room posts are removed. Your rooms are closed. Resource and moderator reports stay as the record. Signing in again starts you empty."
+        description="Your chats, messages, saved API key and room posts are removed. Empty rooms you opened are deleted. Rooms other people wrote in are closed. Resource and moderator reports stay as the record. Signing in again starts you empty."
         confirmLabel="Delete my data"
         loading={deleteAccount.isPending}
         onConfirm={() =>
@@ -291,5 +290,54 @@ export function Settings() {
         }
       />
     </div>
+  )
+}
+
+/** The name shown in group rooms. It does not touch the sign-in account. */
+function DisplayNameForm({ current, signInName }: { current: string; signInName?: string }) {
+  const [name, setName] = useState(current)
+  const update = useUpdateName()
+  const toast = useToast()
+  useEffect(() => setName(current), [current])
+  const trimmed = name.trim().replace(/\s+/g, ' ')
+  const canSave = trimmed.length >= 2 && trimmed.length <= 40 && trimmed !== current
+  const custom = Boolean(signInName && current !== signInName)
+  const onError = (error: unknown) => toast(error instanceof ApiError ? error.message : 'Could not save the display name', 'danger')
+  return (
+    <form
+      className="mt-3 rounded-card bg-surface p-4 shadow-card"
+      onSubmit={(event) => {
+        event.preventDefault()
+        if (!canSave) return
+        update.mutate(trimmed, { onSuccess: () => toast('Display name saved'), onError })
+      }}
+    >
+      <span className="mb-1 block text-[12.5px] font-medium text-muted">Display name</span>
+      <div className="flex flex-wrap gap-2">
+        <Input
+          value={name}
+          onChange={(event) => setName(event.target.value)}
+          maxLength={40}
+          autoComplete="off"
+          aria-label="Display name"
+          className="min-w-[180px] flex-1"
+        />
+        <Button type="submit" disabled={!canSave || update.isPending}>
+          {update.isPending ? 'Saving' : 'Save name'}
+        </Button>
+        {custom && (
+          <Button
+            type="button"
+            onClick={() => update.mutate('', { onSuccess: () => toast('Using your sign-in name'), onError })}
+            disabled={update.isPending}
+          >
+            Use sign-in name
+          </Button>
+        )}
+      </div>
+      <p className="mt-2 text-[12px] text-faint">
+        Shown in group rooms and on rooms you open. Your sign-in account does not change. Use 2 to 40 characters with a letter or number. Do not use staff words such as admin or moderator.
+      </p>
+    </form>
   )
 }

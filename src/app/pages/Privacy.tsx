@@ -26,14 +26,14 @@ export function Privacy() {
 
       <Section title="Taking a copy of your data">
         <p>
-          Settings has an Export your data button. It downloads one JSON file with your account name and email from sign-in, your account id, today's reply count, your conversations and their messages, the rooms you opened and the room messages you wrote. It does not include other members' messages and it does not include your saved API key.
+          Settings has an Export your data button. It downloads one JSON file with your display name, your sign-in name and email, your account id, today's reply count, your conversations and their messages, the rooms you opened and the room messages you wrote. It does not include other members' messages and it does not include your saved API key.
         </p>
         <p>The file is built on the server when you ask for it and is not stored anywhere. Only you receive it.</p>
       </Section>
 
       <Section title="Group rooms">
         <p>
-          Messages in a group room are readable by every signed-in member, and your account display name is shown with each one. Do not post anything you would not say in a room full of people.
+          Messages in a group room are readable by every signed-in member, and your display name is shown with each one. You can set that display name in Settings and reset it to your sign-in name at any time. It does not change your sign-in account. Rooms and messages keep the name that was shown when they were written. Do not post anything you would not say in a room full of people.
         </p>
         <p>You can remove your own message at any time. A moderator can remove any message. A removed message stays in the database with a hidden flag so the record is kept, and it stops being readable.</p>
       </Section>
@@ -101,6 +101,7 @@ export function Privacy() {
 
       <Section title="What changed">
         <p>This page now names the Export your data button in Settings and what the JSON file holds.</p>
+        <p>This page now says a member can set the display name shown in rooms in Settings, and that rooms and messages keep the name they were made with.</p>
         <p>This page now says the resource report form keeps a one-way hash of the sender's IP address, used only to count reports in a 24 hour window, and never the raw address.</p>
         <p>This page now names NYTHIS OBSIDIAN AI INC as the operator and the AGPL-3.0-only license of the code.</p>
       </Section>

@@ -2,8 +2,9 @@
 // topic and a closed flag. Closing a room keeps its messages readable, because
 // a conversation that helped someone should not vanish.
 //
-// The display name is the one on the member's account. No email and no member
-// id ever leaves this file.
+// The display name is the one the member chose in Settings, or the name on
+// their sign-in account when none is set. No email and no member id ever
+// leaves this file.
 
 import { Hono } from 'hono'
 
@@ -19,7 +20,16 @@ const MAX_OPEN_ROOMS = 40
 const MAX_ROOMS_PER_DAY = 3
 const MAX_MESSAGES_PER_MINUTE = 10
 
-const displayName = (user: { name?: string }) => user.name?.trim() || 'Member'
+/**
+ * The name shown with a room or a message: the member's chosen display name
+ * first, then the name on the sign-in account, then a plain fallback.
+ */
+async function displayName(db: D1Database, user: { sub: string; name?: string }): Promise<string> {
+  const row = await db.prepare(`SELECT display_name FROM users WHERE owner_sub = ?`).bind(user.sub).first<{ display_name: string | null }>()
+  const chosen = typeof row?.display_name === 'string' ? row.display_name.trim() : ''
+  if (chosen) return chosen
+  return user.name?.trim() || 'Member'
+}
 
 const COUNTS = `(SELECT COUNT(*) FROM room_messages m WHERE m.room_id = r.id AND m.hidden = 0) AS message_count,
   (SELECT MAX(m.created_at) FROM room_messages m WHERE m.room_id = r.id AND m.hidden = 0) AS last_at`
@@ -93,7 +103,7 @@ rooms.post('/', async (c) => {
   const roomId = id()
   await db
     .prepare(`INSERT INTO rooms (id, name, topic, created_by, created_name, created_at) VALUES (?, ?, ?, ?, ?, ?)`)
-    .bind(roomId, name, topic, user.sub, displayName(user), now())
+    .bind(roomId, name, topic, user.sub, await displayName(db, user), now())
     .run()
   const row = await roomById(db, roomId)
   return privateJson(c, { room: toRoom(row ?? {}, user.sub) })
@@ -180,7 +190,7 @@ rooms.post('/:id/messages', async (c) => {
     return c.json({ error: 'slow_down', message: 'That is a lot at once. Wait a minute and send again.' }, 429)
   }
 
-  const row = { id: id(), room_id: roomId, author_sub: user.sub, author_name: displayName(user), body: content, created_at: now(), hidden: 0 }
+  const row = { id: id(), room_id: roomId, author_sub: user.sub, author_name: await displayName(db, user), body: content, created_at: now(), hidden: 0 }
   await db
     .prepare(`INSERT INTO room_messages (id, room_id, author_sub, author_name, body, created_at) VALUES (?, ?, ?, ?, ?, ?)`)
     .bind(row.id, row.room_id, row.author_sub, row.author_name, row.body, row.created_at)

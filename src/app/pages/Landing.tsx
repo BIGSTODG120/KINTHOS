@@ -37,7 +37,7 @@ export function Landing() {
         >
           <div className="mx-auto flex w-full max-w-[760px] flex-col items-center gap-4 text-center">
             <p className="max-w-xl text-[15.5px] leading-relaxed text-warm/80">
-              Find resources for your state, learn what peer support looks like, and ask for a real person when you want one. AI points to the next step. People make the difference.
+              Find resources for your state, learn what peer support looks like, and find a real peer supporter when you want one. AI points to the next step. People make the difference.
             </p>
             <div className="flex flex-wrap items-center justify-center gap-3">
               <Link to="/app" className="inline-flex h-12 items-center gap-2 rounded-control bg-accent px-6 text-[15px] font-medium text-ink-soft transition-colors hover:bg-[#5ce6f4]">
@@ -79,7 +79,7 @@ export function Landing() {
               {
                 icon: <Users className="size-4" />,
                 title: 'A real person',
-                body: 'Ask to speak with a peer supporter. You see their credential, who issued it, and what they do not do. A handoff is confirmed only after that person accepts.',
+                body: 'Open the peer supporter directory. Each listed person agreed to be listed. You see their credential, who issued it and when a person checked it, then contact them directly.',
               },
               {
                 icon: <ArrowRight className="size-4" />,

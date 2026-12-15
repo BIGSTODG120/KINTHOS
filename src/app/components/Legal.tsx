@@ -1,4 +1,4 @@
-import { ArrowLeft } from 'lucide-react'
+import { ArrowLeft, LifeBuoy } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Link } from 'react-router'
 
@@ -20,9 +20,14 @@ export function LegalPage({ title, summary, children }: { title: string; summary
     <div className="min-h-dvh">
       <header className="mx-auto flex h-16 w-full max-w-[760px] items-center justify-between gap-3 px-5 sm:px-8">
         <Logo to="/" />
-        <Link to="/" className="inline-flex h-9 items-center gap-1.5 rounded-control px-2.5 text-[13px] font-medium text-muted hover:bg-surface hover:text-fg">
-          <ArrowLeft className="size-4" /> Back
-        </Link>
+        <span className="flex items-center gap-1">
+          <a href="tel:988" className="inline-flex h-9 items-center gap-1.5 rounded-control px-2.5 text-[13px] font-semibold text-warning hover:bg-warning-soft">
+            <LifeBuoy className="size-4" /> Call 988
+          </a>
+          <Link to="/" className="inline-flex h-9 items-center gap-1.5 rounded-control px-2.5 text-[13px] font-medium text-muted hover:bg-surface hover:text-fg">
+            <ArrowLeft className="size-4" /> Back
+          </Link>
+        </span>
       </header>
       <main className="mx-auto w-full max-w-[760px] px-5 pb-20 pt-4 sm:px-8">
         <h1 className="text-[30px] font-semibold leading-tight tracking-[-0.02em] sm:text-[36px]">{title}</h1>

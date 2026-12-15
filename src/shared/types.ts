@@ -33,7 +33,7 @@ export interface ModelInfo {
 }
 
 export interface Me {
-  user: { sub: string; name?: string; email?: string; picture?: string }
+  user: { sub: string; name?: string; /** The sign-in provider name, even when a display name is set. */ signInName?: string; email?: string; picture?: string }
   capabilities: {
     /** An API key is configured on the server. Never the key itself. */
     ai: boolean

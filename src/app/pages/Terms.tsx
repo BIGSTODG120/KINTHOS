@@ -29,7 +29,10 @@ export function Terms() {
           You sign in with a FreeBuff account and are responsible for that account and for what it posts. Do not share access. Do not use another person's name to mislead anyone in a room.
         </p>
         <p>
-          Settings can export your data as a JSON file. The file holds your account name and email from sign-in, today's reply count, your conversations and messages, the rooms you opened and the room messages you wrote. It does not hold your saved API key.
+          You can set a display name in Settings. It is shown on rooms you open and on messages you post. Rooms and messages keep the name they were made with. The sign-in account is not changed. You can reset it to your sign-in name at any time. A display name needs a letter or number and may not use staff words such as admin or moderator.
+        </p>
+        <p>
+          Settings can export your data as a JSON file. The file holds your display name, your sign-in name and email, today's reply count, your conversations and messages, the rooms you opened and the room messages you wrote. It does not hold your saved API key.
         </p>
         <p>
           Settings can delete all of your chats, or all of your account data. Account deletion removes your conversations, messages, saved provider key and room posts. It deletes the rooms you opened that are empty and closes the ones other people wrote in. Reports stay as the record, because they document a problem and hold their own copy of the text.
@@ -95,6 +98,7 @@ export function Terms() {
       <Section title="What changed">
         <p>This page now says the code is licensed under AGPL-3.0-only, and that the KINTHOS name and artwork stay with NYTHIS OBSIDIAN AI INC.</p>
         <p>This page now names the JSON data export in Settings and the hashed IP address used to count resource reports in a 24 hour window.</p>
+        <p>This page now says a member can set a display name in Settings and that rooms keep the name they were made with.</p>
         <p>The date at the top changes when the text changes.</p>
       </Section>
     </LegalPage>

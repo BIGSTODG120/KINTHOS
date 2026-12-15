@@ -12,17 +12,25 @@ import type { AppContext } from '../env'
 
 export const account = new Hono<AppContext>()
 
+/** The member's stored display name, or the sign-in name when none is set. */
+const effectiveName = (stored: unknown, signInName?: string): string | undefined => {
+  const chosen = typeof stored === 'string' ? stored.trim() : ''
+  if (chosen) return chosen
+  const fallback = signInName?.trim()
+  return fallback || undefined
+}
+
 account.get('/me', async (c) => {
   const user = c.get('user')
   const db = c.get('db')
   const mode = authMode(c.env, c.req.raw)
-  const known = await db.prepare(`SELECT 1 FROM users WHERE owner_sub = ?`).bind(user.sub).first()
+  const known = await db.prepare(`SELECT display_name FROM users WHERE owner_sub = ?`).bind(user.sub).first<{ display_name: string | null }>()
   // No sample conversation: every account, including the local development
   // one, starts with an empty history. Nothing in this app should show a
   // conversation the member did not write.
   if (!known) await db.prepare(`INSERT INTO users (owner_sub, created_at) VALUES (?, ?)`).bind(user.sub, now()).run()
   const body: Me = {
-    user: { sub: user.sub, name: user.name, email: user.email, picture: user.picture },
+    user: { sub: user.sub, name: effectiveName(known?.display_name, user.name), signInName: user.name, email: user.email, picture: user.picture },
     capabilities: {
       ai: aiConfigured(c.env),
       memberKey: Boolean(await getMemberKey(db, user.sub)),
@@ -35,6 +43,44 @@ account.get('/me', async (c) => {
     usage: { used: await repliesToday(db, user.sub), limit: DAILY_MESSAGE_LIMIT, resetsAt: utcDay().end },
   }
   return privateJson(c, body)
+})
+
+// The name shown in group rooms and on rooms the member opens. It changes
+// only this app's display name, never the sign-in account. An empty name
+// clears the choice and goes back to the sign-in name.
+const STAFF_WORDS = /\b(?:kinthos|moderator|mod|admin|administrator|staff|official)\b/i
+
+account.patch('/me/name', async (c) => {
+  const body = (await c.req.json<Record<string, unknown>>().catch(() => ({}))) as Record<string, unknown>
+  if (typeof body.name !== 'string') {
+    return c.json({ error: 'name', message: 'Pick a display name of 2 to 40 characters.' }, 400)
+  }
+  // Line breaks, control characters and invisible format characters (bidi
+  // overrides, zero-width spaces) are refused, not collapsed.
+  if (/[\u0000-\u001f\u007f\u2028\u2029]/.test(body.name) || /\p{Cf}/u.test(body.name)) {
+    return c.json({ error: 'name', message: 'Use a display name on one line with no invisible or control characters.' }, 400)
+  }
+  // Compatibility forms are folded first, so a lookalike of a staff word does
+  // not slip past the check below.
+  const name = body.name.normalize('NFKC').trim().replace(/\s+/g, ' ')
+  const db = c.get('db')
+  const owner = c.get('user').sub
+  await db.prepare(`INSERT OR IGNORE INTO users (owner_sub, created_at) VALUES (?, ?)`).bind(owner, now()).run()
+  if (!name) {
+    await db.prepare(`UPDATE users SET display_name = NULL WHERE owner_sub = ?`).bind(owner).run()
+    return privateJson(c, { name: effectiveName(null, c.get('user').name) ?? null })
+  }
+  if (name.length < 2 || name.length > 40) {
+    return c.json({ error: 'name', message: 'Pick a display name of 2 to 40 characters.' }, 400)
+  }
+  if (!/[\p{L}\p{N}]/u.test(name)) {
+    return c.json({ error: 'name', message: 'Use at least one letter or number in the display name.' }, 400)
+  }
+  if (STAFF_WORDS.test(name)) {
+    return c.json({ error: 'name', message: 'Do not use KINTHOS, admin, moderator or staff in a display name.' }, 400)
+  }
+  await db.prepare(`UPDATE users SET display_name = ? WHERE owner_sub = ?`).bind(name, owner).run()
+  return privateJson(c, { name })
 })
 
 account.get('/models', async (c) => {
@@ -72,7 +118,8 @@ account.get('/account/export', async (c) => {
   const user = c.get('user')
   const db = c.get('db')
 
-  const [conversations, messages, rooms, roomMessages] = await Promise.all([
+  const [profile, conversations, messages, rooms, roomMessages] = await Promise.all([
+    db.prepare(`SELECT display_name FROM users WHERE owner_sub = ?`).bind(user.sub).first<{ display_name: string | null }>(),
     db
       .prepare(`SELECT id, title, model, created_at, updated_at FROM conversations WHERE owner_sub = ? ORDER BY updated_at DESC`)
       .bind(user.sub)
@@ -116,7 +163,13 @@ account.get('/account/export', async (c) => {
   return privateJson(c, {
     format: 'kinthos-export-v1',
     exportedAt: new Date().toISOString(),
-    account: { id: user.sub, name: user.name, email: user.email, picture: user.picture },
+    account: {
+      id: user.sub,
+      name: effectiveName(profile?.display_name, user.name),
+      signInName: user.name,
+      email: user.email,
+      picture: user.picture,
+    },
     usage: { used: await repliesToday(db, user.sub), limit: DAILY_MESSAGE_LIMIT, resetsAt: utcDay().end },
     conversations: conversations.results.map((row) => {
       const chat = row as Record<string, unknown>

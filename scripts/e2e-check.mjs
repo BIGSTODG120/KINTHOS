@@ -234,6 +234,43 @@ async function main() {
   check(/Resets in \d+[mh]/.test(settings) || /Resets/i.test(settings), 'settings: the reset time is shown')
   await page.screenshot({ path: join(SHOTS, '06-settings.png') })
 
+  // Every Settings section is on the page. Moderation only for an admin.
+  const headings = (await page.locator('section h2').allInnerTexts()).map((text) => text.trim())
+  for (const name of ['Account', 'Usage', 'Your API key', 'Connections', 'Data', 'Delete account']) {
+    check(headings.includes(name), `settings: the ${name} section is shown`)
+  }
+  const meNow = await api('/me')
+  if (meNow.body?.capabilities?.admin) check(headings.includes('Moderation'), 'settings: the Moderation section is shown to an admin')
+  check((await page.locator('a[href="tel:988"]').count()) > 0, 'settings: a call 988 link is on the page')
+
+  // Display name: a member sets the name rooms show, separate from sign-in.
+  const nameInput = page.getByLabel('Display name')
+  const nameShown = await nameInput.isVisible().catch(() => false)
+  check(nameShown, 'settings: the display name field is shown')
+  if (nameShown) {
+    await nameInput.fill('E2E Member')
+    await page.getByRole('button', { name: 'Save name' }).click()
+    const saved = await page
+      .waitForFunction(() => document.body.innerText.includes('E2E Member'), null, { timeout: 8000 })
+      .then(() => true)
+      .catch(() => false)
+    check(saved, 'settings: the new display name shows after save')
+    const afterName = await api('/me')
+    check(afterName.body?.user?.name === 'E2E Member', 'settings: the display name is saved on the server', String(afterName.body?.user?.name))
+    const resetName = page.getByRole('button', { name: 'Use sign-in name' })
+    const resetShown = await resetName.isVisible().catch(() => false)
+    check(resetShown, 'settings: the reset to sign-in name button is shown')
+    if (resetShown) {
+      await resetName.click()
+      const back = await page
+        .waitForFunction(() => document.body.innerText.includes('Local development user'), null, { timeout: 8000 })
+        .then(() => true)
+        .catch(() => false)
+      const afterReset = await api('/me')
+      check(back && afterReset.body?.user?.name === 'Local development user', 'settings: the display name goes back to the sign-in name')
+    }
+  }
+
   // Export: the button downloads a JSON file with the member's chats.
   let exportOk = false
   let exportDetail = 'no download'

@@ -96,6 +96,15 @@ export const useLedger = () => useQuery({ queryKey: ['ledger'], queryFn: () => a
 export const usePublicResources = () =>
   useQuery({ queryKey: ['resources'], queryFn: () => api<PublicResources>('/resources'), staleTime: 10_000, refetchOnWindowFocus: true, retry: 1 })
 
+// Saves the display name shown in rooms. The sign-in account is unchanged.
+export function useUpdateName() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (name: string) => api<{ name: string }>('/me/name', { method: 'PATCH', json: { name } }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ['me'] }),
+  })
+}
+
 export const useKeys = () => useQuery({ queryKey: ['keys'], queryFn: () => api<KeyStatus>('/keys'), staleTime: 10_000 })
 
 export function useSaveKey() {

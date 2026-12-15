@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'motion/react'
-import { Menu as MenuIcon, MoreHorizontal, Pencil, Plus, Settings as SettingsIcon, Trash2, Users, X } from 'lucide-react'
+import { LifeBuoy, Menu as MenuIcon, MoreHorizontal, Pencil, Plus, Settings as SettingsIcon, Trash2, Users, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate, useParams } from 'react-router'
 
@@ -68,6 +68,10 @@ export function Shell() {
             <MenuIcon />
           </Button>
           <Logo size={24} />
+          <a href="tel:988" className="ml-auto inline-flex h-8 items-center gap-1.5 rounded-control px-2.5 text-[12.5px] font-semibold text-warning hover:bg-warning-soft">
+            <LifeBuoy className="size-4" />
+            Call 988
+          </a>
         </header>
         <Outlet />
       </div>
@@ -125,6 +129,12 @@ function Sidebar({ onClose }: { onClose?: () => void }) {
         ))}
         {data && items.length === 0 && <p className="px-3 pt-6 text-center text-[13px] text-faint">Your chats will appear here.</p>}
       </nav>
+      <div className="px-3 pb-2">
+        <a href="tel:988" className="flex h-9 items-center gap-2 rounded-control px-3 text-[13px] font-medium text-warning hover:bg-warning-soft">
+          <LifeBuoy className="size-4" />
+          In a crisis? Call 988
+        </a>
+      </div>
       <div className="border-t border-line p-3">
         <NavLink to="/settings" className={({ isActive }) => cx('flex h-11 items-center gap-3 rounded-control px-2 transition-colors', isActive ? 'bg-surface shadow-card' : 'hover:bg-surface')}>
           {me && <Avatar name={me.user.name ?? me.user.email ?? 'You'} src={me.user.picture} size={28} />}

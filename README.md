@@ -3,28 +3,46 @@
 **No one carries it alone.**
 Human connection first. AI-guided navigation. Built for everyone.
 
-KINTHOS is a peer support web app for adults in the United States. It helps a person find reviewed national resources, read what peer support actually is, and start an AI-guided conversation that points to a real person when one is needed. It is not therapy, not an emergency service, and not a 24/7 hotline.
+KINTHOS is an open source peer support web app for adults in the United States. It puts crisis help one tap away, shows resources a person has checked, and gives people an AI guide that knows when to step aside. Free for members. AI points to the next step. People make the difference.
 
-**Status: early build. Not launched. No clinical or legal review.** The lists below are the only claims this repository makes.
+It is not therapy, not an emergency service, and not a 24/7 hotline.
 
-## Working today
-- Public landing page with the owner-supplied artwork and a scroll-driven reveal.
-- Public resources page: 50 states plus DC, reviewed national entries with a last-reviewed date, and an honest "not reviewed yet" note for every state that has no checked entry.
-- AI chat: an empty chat offers a short "What can I help you with?" chooser that fills the message box, conversations in a sidebar, streamed Markdown replies, model picker, stop and regenerate, per-member daily limit. Keys stay on the server.
-- Knowledge files: five short guidance notes the assistant gets with every reply, covering crisis steps (988, 911, veterans 988 then press 1), what peer support is, finding help in a state, starting a hard conversation, and what happens to message text. See `src/worker/knowledge.ts`.
-- Sign in with FreeBuff on a deployed site. Every member reply uses the owner's server-side FreeBuff key, so members pay nothing.
-- Group rooms for signed-in members: open a room, post, remove your own message, close your own room, and make an invite link that opens the room for another signed-in member. A moderator can close any room and remove any message.
-- Moderation: a member can flag a room message, and a moderator reads the queue, hides the message or closes the report. The report keeps the text it captured.
-- Peer supporter directory: a public page that stays empty until an admin adds a real person who agreed to be listed, with the credential, who issued it and the date it was checked.
-- Privacy and terms pages written from the code. They say plainly that a lawyer has not reviewed them.
-- Encrypted member API keys for OpenAI, Groq, Together and OpenRouter, as described below.
-- Installable web app: manifest, icons, offline shell, and an offline crisis bar with 988 and 911 on every page.
-- Settings with usage, connection status, admin tools, a JSON data export and deletion. Export downloads the member's account fields, usage, conversations, messages, opened rooms and own room posts. It never includes API keys. Account deletion removes chats, messages, the saved key and room posts, closes the member's rooms, and keeps the resource ledger and every report as the record.
-- Public resource reports are capped at 20 a day for the whole app and 5 a day from one IP address. Only a SHA-256 hash of the address with a fixed prefix is stored. Never the raw IP.
-- Basic monitoring: one JSON log line per server error, a public health probe, and a moderator status page with the database state, AI key, error count and row counts for the worker instance.
+**Status: early build, not launched. No clinical or legal review.** Everything below is true of this code today. Nothing here promises a launch date.
 
-## Not built
-Email and password accounts (sign-in is FreeBuff only), a scheduled handoff with a supporter, sponsor sharing, organization tenants, native apps, a hosted alert service and uptime history. Do not describe these as features yet. Monitoring covers one worker instance and stores nothing. The health script can post to a webhook you run.
+## Why KINTHOS exists
+
+- **The crisis line never hides.** Call 988 is one tap away on every page, public or signed in. With no network, a bar adds call 911 on every page, and the landing and resources pages show 988 and 911 without signing in. A person in a hard moment should not have to find the number first.
+- **AI points, people carry.** The assistant listens, helps someone think, and says plainly that it is an AI. It does not diagnose, prescribe or act like a clinician. When a person is needed, the app shows where real help is.
+- **Every number has a date.** Each resource shows the date it was last checked, and state entries name the person who checked them. If a state has not been checked, the page says so and shows the national set instead of guessing.
+- **No theatre.** No member counts, no testimonials, no star ratings, no promised reply times. If a feature is not built, it is not sold as one.
+- **Open to copy.** The code is AGPL-3.0-only. A licensed specialist or peer support group can run their own branded copy for their own community. The KINTHOS name and artwork stay with their owner.
+
+## What a person can do today
+
+- **Public landing page** with the owner artwork and a short scroll opening. Scroll moves the page. Nothing hijacks the wheel, and the way in shows after one small nudge.
+- **Resources page**: 50 states plus DC. Reviewed national entries with a last-reviewed date. A state with no checked entry says "not reviewed yet" and shows the national options. Anyone can report a wrong number without an account.
+- **AI chat**: an empty chat asks "What can I help you with?" with six choices that fill the message box. Streamed Markdown replies, model picker, stop and regenerate, 50 replies a day per member. Keys stay on the server.
+- **Knowledge files**: five short guidance notes the assistant gets with every reply. Crisis steps (988, 911, veterans 988 then press 1 or text 838255), what peer support is, finding help in a state, starting a hard conversation, and what happens to message text.
+- **Group rooms**: open a room, post, remove your own message, close your own room, and make an invite link that opens the room for another signed-in member. A moderator can close any room and remove any message.
+- **Moderation**: a member can flag a room message. A moderator reads the queue, hides the message or closes the report. The report keeps the text it captured.
+- **Peer supporter directory**: a public page that stays empty until an admin adds a real person who agreed to be listed, with the credential, who issued it and the date it was checked. Contact goes straight to that person. There is no in-app handoff yet.
+- **Privacy and terms pages** written from the code. They say plainly that a lawyer has not reviewed them, and name the operator and the AGPL-3.0-only license.
+- **Settings**: usage and reset time, connection status, admin tools, a display name, a JSON data export and deletion. The display name is what rooms show. It is separate from the FreeBuff sign-in name, and rooms keep the name they were made with. Export downloads the member's display name, sign-in name and email, account id, usage, conversations, messages, opened rooms and own room posts. It never includes API keys. Account deletion removes chats, messages, the saved key and room posts, deletes empty rooms the member opened, closes rooms others wrote in, and keeps the resource ledger and every report as the record.
+- **Member API keys**: a member can bring an OpenAI-compatible key for OpenAI, Groq, Together or OpenRouter. Each key is checked with that provider, encrypted with AES-GCM and never sent back to the browser.
+- **Installable web app**: manifest, icons, offline shell, and an offline crisis bar with 988 and 911 on every page.
+- **Report limits**: 20 resource reports a day for the whole app and 5 a day from one IP address. Only a SHA-256 hash of the address with a fixed prefix is stored. Never the raw IP.
+- **Monitoring**: one JSON log line per server error, a public health probe, and a moderator status page for the worker instance.
+
+## What is not built yet
+
+- Email and password accounts. Sign-in is FreeBuff only.
+- An in-app handoff request where a member asks a supporter and waits for acceptance. The directory gives direct contact instead.
+- State-by-state resource entries with checked numbers. The ledger and admin form are ready. Today the four national entries are live, and each state entry goes in only after a person checks the official page. The import helper checks reviewer names before it sends anything.
+- Real peer supporter rows. They need a real person who agrees to be listed.
+- Sponsor sharing, organization tenants, native apps, a hosted alert service and uptime history.
+- A multi-tenant admin or a white-label control panel. White label today means a fork.
+
+Monitoring covers one worker instance and stores nothing. The health script can post to a webhook you run.
 
 ## Run it
 
@@ -36,7 +54,7 @@ bun run typecheck
 bun test tests
 bun scripts/d1-check.mjs        # ledger against local D1 (dev server running)
 bun scripts/offline-check.mjs   # production build with the network off (needs Chrome or Edge)
-bun run e2e                    # Chrome drives the running app: chat, stop, limit, deletion (dev server running)
+bun run e2e                    # Chrome drives the running app: chat, stop, limit, rooms, export, deletion (dev server running)
 bun run secrets                # fails if a real key sits in a file Git tracks
 bun run health                 # checks /api/health, exit 1 when unhealthy (for an external cron)
 bun run import:resources       # validates a JSON file of checked state entries, then sends them to the local ledger
@@ -44,7 +62,7 @@ bun run import:resources       # validates a JSON file of checked state entries,
 
 The landing hero entrance is one switch: `HERO_ENTRANCE` in `src/app/lib/hero.ts`. `'short'` opens the panel in half a screen of scroll and shows the copy early. `'long'` is the original 1.2 screens with the copy held until the panel is almost open.
 
-Set `FREEBUFF_API_KEY` in `.env` for local work, or in Sites secrets after deploy.
+Set `FREEBUFF_API_KEY` in `.env` for local work, or in Sites secrets after deploy. `.env` is git-ignored and must stay that way.
 
 No credit card? Groq's free tier needs none. Create a key at https://console.groq.com/keys, then set both lines in `.env` and leave `FREEBUFF_API_KEY` empty:
 
@@ -53,9 +71,9 @@ OWNER_AI_PROVIDER=groq
 OWNER_AI_KEY=gsk_...
 ```
 
-The model picker then offers Groq's models. The free tier has a small daily limit, so use it to test, not to launch.
+The model picker then offers Groq's models. The free tier has a small daily limit, so use it to test, not to launch. Groq's terms say API inputs and outputs are not used for training unless you allow it, and not kept by default.
 
-Members can also bring their own OpenAI-compatible key in Settings (OpenAI, Groq, Together, OpenRouter). Each key is checked against the provider, encrypted with AES-GCM under `KEY_ENCRYPTION_SECRET`, and never sent back to the browser. The model picker lists that provider's own models, read from the provider with the member's key, because provider ids differ. Set that secret to a random string of 32 characters or more (`openssl rand -base64 48`). Without it the app refuses to store a member key and says why. It is a FreeBuff key (`fb_live_…`), not an OpenAI key. Only the request format is OpenAI-compatible. Give the key a monthly spend limit.
+The rest of the setup is in `.env.example`: `KEY_ENCRYPTION_SECRET` (32 characters or more, random) to store member keys, `ADMIN_EMAILS` for the moderator pages, and `FREEBUFF_CLIENT_ID`, `FREEBUFF_ISSUER`, `APP_ORIGIN` for real sign-in on a deployed site. Without those three a deployed site refuses every sign-in.
 
 ## Routes
 Public: `/`, `/resources`, `/supporters`, `/privacy`, `/terms`
@@ -65,13 +83,29 @@ Moderators: `/admin/reviews`, `/admin/moderation`, `/admin/supporters`, `/admin/
 `ADMIN_EMAILS` is a comma list of the accounts that can use the moderator pages. Locally the word `dev-user` also works. The preview server does not receive every secret, so check admin pages on the dev server.
 
 ## Safety
-- Crisis help is visible without signing in: call or text 988. Veterans can call 988 and press 1, or text 838255.
+- Crisis help is visible without signing in: call or text 988. Veterans can call 988 and press 1, or text 838255. Immediate danger: call 911.
 - The AI identifies itself, does not diagnose, does not prescribe, and hands off to crisis resources.
 - No member count, testimonial, rating or response-time promise appears in the app.
 - Every resource shows the date it was reviewed. A state with no checked entry shows the national set and says so.
+- No one watches the app around the clock. Rooms and reports need a named moderator.
 
 ## Privacy
-Do not put real personal health messages in this repository, in issues, or in test data. Do not claim end-to-end encryption or HIPAA compliance. The AI provider's data terms must be reviewed before anyone sends real sensitive text.
+Do not put real personal health messages in this repository, in issues, or in test data. Do not claim end-to-end encryption or HIPAA compliance. Message text is read by the chosen AI provider (FreeBuff, Groq or the member's own provider). Check that provider's terms before anyone sends real sensitive text.
+
+Report a security problem privately through the Security tab on GitHub. See `SECURITY.md`. Never put a real key or another person's data in an issue.
+
+## Checks
+`.github/workflows/ci.yml` runs the typecheck, the unit tests and the secret check on every push and pull request. The browser check, the offline check and the health script run on the developer's machine and are listed above.
+
+## White label for licensed specialists
+
+A licensed peer support specialist or group can take this code and run it under their own name for their own clients. That is allowed under AGPL-3.0-only as long as the AGPL terms are met and the KINTHOS brand is not used.
+
+- **Keep**: the AGPL-3.0 license and the source offer to network users. Keep the crisis bar, the "not reviewed yet" rule and the no-fake-claims rule if you want the product to stay honest.
+- **Change for your brand**: `BRAND` and `TAGLINE` in `src/shared/config.ts`, the names in `src/app/pages/Landing.tsx`, `Supporters.tsx` and `README.md`, the artwork in `public/brand/` and the icons in `public/icons/`, the operator name in `Terms.tsx`, `Privacy.tsx` and `Legal.tsx`, and `public/manifest.webmanifest`.
+- **Bring your own**: hosting and secrets, an AI key with a spending limit, your own moderator list, your own checked state or local resources, and your own legal review before launch.
+
+There is no switch for this yet. Today it is a fork and rebrand.
 
 ## Brand
 KINTHOS is Copyright (C) 2026 NYTHIS OBSIDIAN AI INC. The KINTHOS name, the artwork in `public/brand/kinthos-master.webp` and the square crops in `public/icons/` belong to NYTHIS OBSIDIAN AI INC. They are not covered by the code license. The artwork file is the owner-supplied file, unchanged.
