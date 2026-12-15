@@ -6,6 +6,11 @@ import { HERO } from '../lib/hero'
 // the headline opens into the artwork panel as the section scrolls, and the
 // copy stays below the panel so no words ever sit on the logo.
 //
+// Layout is measured once on mount, on resize and when the font finishes
+// loading. The frame loop only writes styles, so it never reads layout mid
+// scroll and never stalls. Travel comes from the stage's own 100svh height,
+// not window.innerHeight, so a phone address bar cannot end the reveal early.
+//
 // The loop sleeps when the section is off screen or has caught up. Reduced
 // motion gets a plain hero: headline, artwork, copy, no animation.
 
@@ -40,12 +45,46 @@ export function IrisHero({ text, at, image, children, length = HERO.length }: Pr
     if (reduced) return
 
     const el = host.current!
+    const stageEl = stage.current!
+    const panelEl = panel.current!
+    const dotEl = dot.current!
+    const outroEl = outro.current!
     let p = 0
     let raf = 0
     let landed = false
     let then = performance.now()
     let onScreen = false
     let running = false
+    let dead = false
+
+    // Cached geometry: document top of the section, scroll travel, the dot
+    // anchor inside the panel, the full-open radius and the copy offset.
+    let elTop = 0
+    let travel = 1
+    let x = 0
+    let y = 0
+    let r0 = 1
+    let rEnd = 1
+
+    const measure = () => {
+      // Measure the panel with no transform, so the lift does not move the
+      // circle's origin. tick() writes the real transform before paint.
+      const keep = panelEl.style.transform
+      panelEl.style.transform = 'none'
+      const s = stageEl.getBoundingClientRect()
+      const f = panelEl.getBoundingClientRect()
+      const d = dotEl.getBoundingClientRect()
+      panelEl.style.transform = keep
+      r0 = Math.max(1, d.width / 2)
+      x = d.left - f.left + r0
+      y = d.top - f.top + d.height / 2
+      rEnd = Math.hypot(Math.max(x, f.width - x), Math.max(y, f.height - y)) + 4
+      elTop = el.getBoundingClientRect().top + window.scrollY
+      travel = Math.max(1, el.offsetHeight - stageEl.clientHeight)
+      // The copy starts right under the panel, so a short panel never leaves a
+      // hole in the middle of the screen.
+      outroEl.style.top = `${Math.round(f.top - s.top + f.height + 20)}px`
+    }
 
     const wake = () => {
       if (running || !onScreen) return
@@ -53,13 +92,33 @@ export function IrisHero({ text, at, image, children, length = HERO.length }: Pr
       then = performance.now()
       raf = requestAnimationFrame(tick)
     }
+
+    const remeasure = () => {
+      if (dead) return
+      measure()
+      wake()
+    }
+
     addEventListener('scroll', wake, { passive: true })
-    addEventListener('resize', wake)
+    addEventListener('resize', remeasure)
+    const onFont = () => remeasure()
+    document.fonts?.addEventListener('loadingdone', onFont)
+    document.fonts?.ready.then(onFont).catch(() => {})
+    const ro = new ResizeObserver(remeasure)
+    ro.observe(el)
+    ro.observe(stageEl)
     const io = new IntersectionObserver(([entry]) => {
       onScreen = entry.isIntersecting
       wake()
     })
     io.observe(el)
+    const onVisible = () => {
+      if (!document.hidden) wake()
+    }
+    document.addEventListener('visibilitychange', onVisible)
+
+    measure()
+    wake()
 
     function tick() {
       if (!onScreen) {
@@ -69,35 +128,23 @@ export function IrisHero({ text, at, image, children, length = HERO.length }: Pr
       const now = performance.now()
       const dt = Math.min(0.05, (now - then) / 1000)
       then = now
-      const box = el.getBoundingClientRect()
-      const h = window.innerHeight
-      const target = clamp(-box.top / Math.max(1, box.height - h), 0, 1)
-      p = Math.abs(target - p) > 0.5 || Math.abs(target - p) < 0.0001 ? target : p + (target - p) * (1 - Math.exp(-dt * 7))
+      const target = clamp((window.scrollY - elTop) / travel, 0, 1)
+      const diff = target - p
+      p = Math.abs(diff) > 0.5 || Math.abs(diff) < 0.0001 ? target : p + diff * (1 - Math.exp(-dt * 7))
       const k = clamp(p / 0.88, 0, 1)
+      const m = smooth(k)
 
       // The circle grows from the dot inside the headline, in the panel's own
       // coordinates, until it covers the whole panel and nothing else.
-      const frame = panel.current!.getBoundingClientRect()
-      const d = dot.current!.getBoundingClientRect()
-      const r0 = d.width / 2
-      const x = d.left - frame.left + r0
-      const y = d.top - frame.top + d.height / 2
-      const m = smooth(k)
-      const dx = Math.max(x, frame.width - x)
-      const dy = Math.max(y, frame.height - y)
-      const rEnd = Math.hypot(dx, dy) + 4
       const r = r0 * (rEnd / r0) ** (k * 0.75 + k * k * 0.25)
-      panel.current!.style.clipPath = `circle(${r.toFixed(2)}px at ${x.toFixed(2)}px ${y.toFixed(2)}px)`
+      panelEl.style.clipPath = `circle(${r.toFixed(2)}px at ${x.toFixed(2)}px ${y.toFixed(2)}px)`
       // At rest the circle has the dot's own size. Hide the panel then, so the
       // dot does not show a gold speck of artwork under it.
-      panel.current!.style.opacity = k > 0.02 ? '1' : '0'
+      panelEl.style.opacity = k > 0.02 ? '1' : '0'
 
       // The panel lifts and settles, so it reads as a window opening rather
       // than a photo being blown up.
-      panel.current!.style.transform = `translateY(${((1 - m) * 14).toFixed(2)}px)`
-      // The copy starts right under the panel, so a short panel never leaves a
-      // hole in the middle of the screen.
-      outro.current!.style.top = `${(panel.current!.offsetTop + panel.current!.offsetHeight + 20).toFixed(0)}px`
+      panelEl.style.transform = `translateY(${((1 - m) * 14).toFixed(2)}px)`
 
       line.current!.style.opacity = (1 - clamp((k - 0.28) / 0.34, 0, 1)).toFixed(3)
       hint.current!.style.opacity = (0.8 * (1 - clamp(p / 0.05, 0, 1))).toFixed(3)
@@ -107,10 +154,10 @@ export function IrisHero({ text, at, image, children, length = HERO.length }: Pr
       // one hero switch in src/app/lib/hero.ts.
       if (!landed && p > HERO.arrive) {
         landed = true
-        outro.current!.dataset.arrived = 'true'
+        outroEl.dataset.arrived = 'true'
       } else if (landed && p < HERO.leave) {
         landed = false
-        outro.current!.dataset.arrived = 'false'
+        outroEl.dataset.arrived = 'false'
       }
       if (p === target) {
         running = false
@@ -120,10 +167,14 @@ export function IrisHero({ text, at, image, children, length = HERO.length }: Pr
     }
 
     return () => {
+      dead = true
       cancelAnimationFrame(raf)
       io.disconnect()
+      ro.disconnect()
+      document.fonts?.removeEventListener('loadingdone', onFont)
+      document.removeEventListener('visibilitychange', onVisible)
       removeEventListener('scroll', wake)
-      removeEventListener('resize', wake)
+      removeEventListener('resize', remeasure)
     }
   }, [text, slot])
 
@@ -176,7 +227,7 @@ export function IrisHero({ text, at, image, children, length = HERO.length }: Pr
         <div
           ref={panel}
           className="absolute left-1/2 top-[9vh] aspect-[3/2] w-[min(92vw,84vh)] -translate-x-1/2 overflow-hidden rounded-card ring-1 ring-white/10 will-change-transform"
-          style={{ clipPath: 'circle(0px at 50% 50%)' }}
+          style={{ clipPath: 'circle(0px at 50% 50%)', opacity: 0, willChange: 'clip-path, transform' }}
         >
           <img src={image.src} alt={image.alt} className="size-full object-cover" />
         </div>
