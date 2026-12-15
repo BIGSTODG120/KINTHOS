@@ -46,7 +46,13 @@ It is not therapy, not an emergency service, and not a 24/7 hotline.
 
 Monitoring covers one worker instance and stores nothing. The health script can post to a webhook you run.
 
+The phases and what is left are in [docs/BUILD_PLAN.md](docs/BUILD_PLAN.md).
+
 ## Run it
+
+You need Bun (https://bun.sh). The browser and offline checks also need Chrome or Edge.
+
+Copy `.env.example` to `.env` and set one AI key. Chat will not answer without one. `.env` is git-ignored and must stay that way.
 
 ```sh
 bun install
@@ -55,7 +61,7 @@ bun run build   # dist/client and dist/ai_chat/index.js
 bun run typecheck
 bun test tests
 bun scripts/d1-check.mjs        # ledger against local D1 (dev server running)
-bun scripts/offline-check.mjs   # production build with the network off (needs Chrome or Edge)
+bun scripts/offline-check.mjs   # production build with the network off, after bun run build (needs Chrome or Edge)
 bun run e2e                    # Chrome drives the running app: chat, stop, limit, rooms, export, deletion (dev server running)
 bun run secrets                # fails if a real key sits in a file Git tracks
 bun run health                 # checks /api/health, exit 1 when unhealthy (for an external cron)
@@ -64,7 +70,7 @@ bun run import:resources       # validates a JSON file of checked state entries,
 
 The landing hero entrance is one switch: `HERO_ENTRANCE` in `src/app/lib/hero.ts`. `'short'` opens the panel in half a screen of scroll and shows the copy early. `'long'` is the original 1.2 screens with the copy held until the panel is almost open.
 
-Set `FREEBUFF_API_KEY` in `.env` for local work, or as a secret on your own host after you deploy. `.env` is git-ignored and must stay that way.
+Set `FREEBUFF_API_KEY` in `.env` for local work, or as a host secret on your own copy.
 
 No credit card? Groq's free tier needs none. Create a key at https://console.groq.com/keys, then set both lines in `.env` and leave `FREEBUFF_API_KEY` empty:
 
@@ -75,16 +81,28 @@ OWNER_AI_KEY=gsk_...
 
 The model picker then offers Groq's models. The free tier has a small daily limit, so use it to test, not to launch. Groq's terms say API inputs and outputs are not used for training unless you allow it, and not kept by default.
 
-The rest of the setup is in `.env.example`: `KEY_ENCRYPTION_SECRET` (32 characters or more, random) to store member keys, `ADMIN_EMAILS` for the moderator pages, and `FREEBUFF_CLIENT_ID`, `FREEBUFF_ISSUER`, `APP_ORIGIN` for real sign-in when you host your own copy. Without those three a hosted copy refuses every sign-in.
+The rest of the setup is in [.env.example](.env.example): `KEY_ENCRYPTION_SECRET` (32 characters or more, random) to store member keys, and `ADMIN_EMAILS` for the moderator pages. A hosted copy also needs `FREEBUFF_CLIENT_ID` and `APP_ORIGIN` for real sign-in, plus `FREEBUFF_ISSUER` when your sign-in client uses a non-default issuer. Without the client ID and origin, a hosted copy refuses every sign-in.
 
 A member key pasted in Settings never touches `.env`. It is checked once with its provider, encrypted with a fresh random IV, and tied to the member and the provider. Provider redirects are refused and one member can try 10 saves a minute. Removing the key or deleting the account deletes the stored row. The key is decrypted on the server only to call the provider for that member's replies.
 
 ## Routes
-Public: `/`, `/resources`, `/supporters`, `/privacy`, `/terms`
-Members: `/app`, `/c/:id`, `/settings`, `/rooms`, `/rooms/:id`
-Moderators: `/admin/reviews`, `/admin/moderation`, `/admin/supporters`, `/admin/monitor`
 
-`ADMIN_EMAILS` is a comma list of the accounts that can use the moderator pages. Locally the word `dev-user` also works. The preview server does not receive every secret, so check admin pages on the dev server.
+- Public: `/`, `/resources`, `/supporters`, `/privacy`, `/terms`
+- Members: `/app`, `/c/:id`, `/settings`, `/rooms`, `/rooms/:id`
+- Moderators: `/admin/reviews`, `/admin/moderation`, `/admin/supporters`, `/admin/monitor`
+
+`ADMIN_EMAILS` is a comma list of the accounts that can use the moderator pages. Locally the word `dev-user` also works on 127.0.0.1.
+
+## Host your own copy
+
+There is no hosted KINTHOS site. To run your own copy:
+
+1. Create a D1 database with `bunx wrangler d1 create kinthos`, then put its `database_id` in `wrangler.jsonc`. The binding must stay `DB`.
+2. Set the host secrets with `bunx wrangler secret put`. Set the AI key as `FREEBUFF_API_KEY`, or set `OWNER_AI_PROVIDER` and `OWNER_AI_KEY`. Also set `KEY_ENCRYPTION_SECRET` and `ADMIN_EMAILS`.
+3. Set the sign-in secrets `FREEBUFF_CLIENT_ID`, `APP_ORIGIN` and, if your client uses a non-default issuer, `FREEBUFF_ISSUER`. Register the sign-in client for your own origin. Without the client ID and origin, a hosted copy refuses every sign-in.
+4. Run `bun run build`, then `bunx wrangler deploy`.
+
+Tables are created on the first request. Read `wrangler.jsonc` and `.env.example` before you deploy.
 
 ## Safety
 - Crisis help is visible without signing in: call or text 988. Veterans can call 988 and press 1, or text 838255. Immediate danger: call 911.
@@ -96,9 +114,17 @@ Moderators: `/admin/reviews`, `/admin/moderation`, `/admin/supporters`, `/admin/
 ## Privacy
 Do not put real personal health messages in this repository, in issues, or in test data. Do not claim end-to-end encryption or HIPAA compliance. Message text is read by the chosen AI provider (FreeBuff, Groq or the member's own provider). Check that provider's terms before anyone sends real sensitive text.
 
-Report a security problem privately through the Security tab on GitHub. See `SECURITY.md`. Never put a real key or another person's data in an issue.
+Report a security problem privately through the [Security tab](https://github.com/BIGSTODG120/KINTHOS/security). See [SECURITY.md](SECURITY.md). Never put a real key or another person's data in an issue.
+
+## Get involved
+
+- Open an issue for a bug or a question: https://github.com/BIGSTODG120/KINTHOS/issues
+- Read [CONTRIBUTING.md](CONTRIBUTING.md) before you send a change.
+- Keep real health messages, personal data and API keys out of issues, pull requests and tests.
+- Report a security problem privately through the Security tab.
 
 ## Checks
+
 `.github/workflows/ci.yml` runs the typecheck, the unit tests and the secret check on every push and pull request. The browser check, the offline check and the health script run on the developer's machine and are listed above.
 
 ## White label for licensed specialists
@@ -115,4 +141,4 @@ There is no switch for this yet. Today it is a fork and rebrand.
 KINTHOS is Copyright (C) 2026 NYTHIS OBSIDIAN AI INC. The KINTHOS name, the artwork in `public/brand/kinthos-master.webp` and the square crops in `public/icons/` belong to NYTHIS OBSIDIAN AI INC. They are not covered by the code license. The artwork file is the owner-supplied file, unchanged.
 
 ## License
-AGPL-3.0-only. See `LICENSE`. The source code is licensed under the GNU Affero General Public License version 3. The KINTHOS name, artwork and text are not licensed under it. A peer support specialist may run this code under their own name for licensed specialists, as long as the AGPL terms are met and the KINTHOS brand and artwork are not used.
+AGPL-3.0-only. See [LICENSE](LICENSE). The source code is licensed under the GNU Affero General Public License version 3. The KINTHOS name, artwork and text are not licensed under it. A peer support specialist may run this code under their own name for licensed specialists, as long as the AGPL terms are met and the KINTHOS brand and artwork are not used.

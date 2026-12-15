@@ -2,6 +2,8 @@
 
 This plan exists so the app grows without inventing features. Each phase ends with a test a person can run. Nothing is called done before that.
 
+Status checked 15 December 2026. Each phase below says what is built and what is still open.
+
 ## What already exists in the market
 
 Checked 13 December 2026 on official pages.
@@ -14,6 +16,8 @@ Checked 13 December 2026 on official pages.
 Human chat, groups and moderation are solved problems for them. KINTHOS cannot win on "we also have chat". It also cannot call any feature unreplicable. A funded competitor can copy any screen.
 
 ## What is defensible
+
+These are goals for the product. Only the public review ledger exists today.
 
 A single feature is copyable. A habit of proof is harder to copy.
 
@@ -28,28 +32,42 @@ These are the "unreplicable" parts in practice: verifiable data, member-readable
 ## Phases
 
 ### Phase 1: State resource ledger
-- `ResourceReview` table, reviewer initials, change history.
-- Admin screen to add a state entry and mark it reviewed.
+
+Status: partly built.
+
+- Built: the resource ledger table, the change history table, the admin form, and the import helper. The import helper checks reviewer names before it sends anything.
+- Live: the four national entries. Each state entry goes in only after a person checks the official page. An unreviewed state says so and shows the national set.
+- Open: state-by-state entries with checked numbers.
 - Test: adding a reviewed entry for one state shows its date and source. An unreviewed state still shows only the national set.
 
 ### Phase 2: Member AI key
-- Per-member encrypted key with AES-GCM and a server secret `KEY_ENCRYPTION_SECRET`.
-- The key never returns to the browser, only "set" or "not set".
-- Providers: FreeBuff first. OpenAI-compatible endpoints next. Anthropic needs its own adapter and is not supported until then.
+
+Status: built for OpenAI-compatible providers.
+
+- Built: a per-member key encrypted with AES-256-GCM under `KEY_ENCRYPTION_SECRET`. Each save uses a fresh random IV. The ciphertext is bound to the member and the provider. The browser gets back only the provider, the last four characters and the date.
+- Providers: OpenAI, Groq, Together and OpenRouter. FreeBuff or Groq as the owner key covers members without their own key. Anthropic needs its own adapter and is not supported.
 - Test: save a key, reload, chat uses it, delete it, chat falls back to the owner key or asks for one.
 
 ### Phase 3: Supporter directory and handoff
-- Credential record with issuer, scope, expiry and verification date. No clinician claim.
-- Availability from a schedule, not a green dot.
-- Handoff requires an accept from the supporter before the member sees a name.
-- Test: a request with no supporter online never says someone accepted.
+
+Status: partly built.
+
+- Built: the public directory page, the admin form, and credential, issuer and reviewed-date fields. The directory stays empty until a real person agrees to be listed.
+- Open: schedule-based availability, the handoff request with an accept step, and real supporter rows.
+- Test: a request with no supporter online never says someone accepted. A card shows real current availability from a schedule.
 
 ### Phase 4: Groups and moderation
-- Rooms with rules, report, mute, block and leave.
-- Moderator actions on a separate log.
+
+Status: partly built.
+
+- Built: rooms, the ability to remove your own message, close your own room, create an invite link, flag a message, and read the moderator queue. A moderator can hide a message, close a report, close a room and remove a message. A report keeps the text it captured.
+- Open: mute, block and leave, room rules, and a separate moderator action log.
 - Test: a blocked member's messages stop arriving for the blocker.
 
 ### Phase 5: Organization tenants
+
+Status: not built.
+
 - Separate tenant, explicit member authorization, no group transcripts by default.
 - Test: a tenant cannot read a member outside its consent scope.
 
@@ -62,10 +80,12 @@ These are the "unreplicable" parts in practice: verifiable data, member-readable
 
 ## Still open before a public launch
 
-- LICENSE decision (AGPL-3.0-only is proposed, not applied).
-- Privacy policy and terms.
-- Crisis text review by a peer support lead and counsel.
+- Real checked state resource entries and real peer supporter rows.
+- Clinical and legal review of the crisis content, privacy policy and terms. The privacy and terms pages exist and are written from the code, but no lawyer has reviewed them.
+- End-to-end test of real FreeBuff sign-in and a second member account on a hosted copy.
 - Real device install test on iOS and Android.
 - Accessibility audit against WCAG 2.2 AA.
 - Backup and restore test on D1.
 - Incident contact and on-call owner.
+
+The license is settled: AGPL-3.0-only is applied in [LICENSE](../LICENSE).

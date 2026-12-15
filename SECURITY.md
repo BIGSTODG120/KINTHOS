@@ -4,7 +4,7 @@ KINTHOS is an early build. Reports are read and fixed as fast as one person can.
 
 ## Report a problem privately
 
-Do not open a public issue for a security problem. Use the **Report a vulnerability** button in the Security tab of this repository on GitHub. That opens a private advisory only the maintainers can read.
+Do not open a public issue for a security problem. Use the **Report a vulnerability** button in the [Security tab](https://github.com/BIGSTODG120/KINTHOS/security) of this repository on GitHub. That opens a private advisory only the maintainers can read.
 
 Include what you did, what happened, and what part of the app it touches. Do not include real health messages, passwords, API keys or other people's data. Use a test account and made-up text.
 
