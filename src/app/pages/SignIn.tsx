@@ -58,7 +58,7 @@ export function SetupNeeded({ message }: { message: string }) {
         </div>
         <h1 className="mt-4 text-[20px] font-semibold tracking-tight">Almost there</h1>
         <p className="mt-2 text-[14px] leading-relaxed text-muted">{message}</p>
-        <p className="mt-4 text-[13px] text-faint">In FreeBuff, ask the agent to add D1 storage named DB, then deploy again.</p>
+        <p className="mt-4 text-[13px] text-faint">Add D1 storage named DB, then deploy again.</p>
       </div>
     </div>
   )

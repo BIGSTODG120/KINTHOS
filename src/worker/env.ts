@@ -4,11 +4,11 @@ import type { D1Database } from '@cloudflare/workers-types'
 
 export interface Env {
   ASSETS: Fetcher
-  // Attached by Freebuff Sites once provisioned (sites_add_storage). Optional so
-  // the app can explain what is missing instead of crashing.
+  // Bound to the D1 database. Optional so the app can explain what is missing
+  // instead of crashing.
   DB?: D1Database
-  // The Freebuff API key (fb_live_…). Locally from `.env`; on Sites from
-  // Sites → Secrets. It is read here and nowhere else, and never leaves the
+  // The Freebuff API key (fb_live_…). Locally from `.env`; on your host from
+  // its secret store. It is read here and nowhere else, and never leaves the
   // Worker. The API is OpenAI-compatible, but the key and the credits are
   // Freebuff's.
   FREEBUFF_API_KEY?: string
@@ -25,7 +25,7 @@ export interface Env {
   // Comma-separated emails allowed to change the resource ledger. Locally the
   // word dev-user also works.
   ADMIN_EMAILS?: string
-  // Injected on deploy once Sign in with Freebuff is enabled (sites_enable_auth).
+  // Set on your host to enable Sign in with Freebuff there.
   FREEBUFF_CLIENT_ID?: string
   FREEBUFF_ISSUER?: string
   APP_ORIGIN?: string

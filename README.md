@@ -9,6 +9,8 @@ It is not therapy, not an emergency service, and not a 24/7 hotline.
 
 **Status: early build, not launched. No clinical or legal review.** Everything below is true of this code today. Nothing here promises a launch date.
 
+**No hosted site.** This GitHub repository is the only official release. There is no live site to sign up for. Run it locally, or host your own copy under the license.
+
 ## Why KINTHOS exists
 
 - **The crisis line never hides.** Call 988 is one tap away on every page, public or signed in. With no network, a bar adds call 911 on every page, and the landing and resources pages show 988 and 911 without signing in. A person in a hard moment should not have to find the number first.
@@ -62,7 +64,7 @@ bun run import:resources       # validates a JSON file of checked state entries,
 
 The landing hero entrance is one switch: `HERO_ENTRANCE` in `src/app/lib/hero.ts`. `'short'` opens the panel in half a screen of scroll and shows the copy early. `'long'` is the original 1.2 screens with the copy held until the panel is almost open.
 
-Set `FREEBUFF_API_KEY` in `.env` for local work, or in Sites secrets after deploy. `.env` is git-ignored and must stay that way.
+Set `FREEBUFF_API_KEY` in `.env` for local work, or as a secret on your own host after you deploy. `.env` is git-ignored and must stay that way.
 
 No credit card? Groq's free tier needs none. Create a key at https://console.groq.com/keys, then set both lines in `.env` and leave `FREEBUFF_API_KEY` empty:
 
@@ -73,7 +75,7 @@ OWNER_AI_KEY=gsk_...
 
 The model picker then offers Groq's models. The free tier has a small daily limit, so use it to test, not to launch. Groq's terms say API inputs and outputs are not used for training unless you allow it, and not kept by default.
 
-The rest of the setup is in `.env.example`: `KEY_ENCRYPTION_SECRET` (32 characters or more, random) to store member keys, `ADMIN_EMAILS` for the moderator pages, and `FREEBUFF_CLIENT_ID`, `FREEBUFF_ISSUER`, `APP_ORIGIN` for real sign-in on a deployed site. Without those three a deployed site refuses every sign-in.
+The rest of the setup is in `.env.example`: `KEY_ENCRYPTION_SECRET` (32 characters or more, random) to store member keys, `ADMIN_EMAILS` for the moderator pages, and `FREEBUFF_CLIENT_ID`, `FREEBUFF_ISSUER`, `APP_ORIGIN` for real sign-in when you host your own copy. Without those three a hosted copy refuses every sign-in.
 
 A member key pasted in Settings never touches `.env`. It is checked once with its provider, encrypted with a fresh random IV, and tied to the member and the provider. Provider redirects are refused and one member can try 10 saves a minute. Removing the key or deleting the account deletes the stored row. The key is decrypted on the server only to call the provider for that member's replies.
 
