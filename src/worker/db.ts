@@ -3,7 +3,7 @@ import type { MiddlewareHandler } from 'hono'
 import type { Conversation, Message } from '../shared/types'
 import type { AppContext } from './env'
 
-// Schema lives with the Worker: D1 has no migration tool on Freebuff Sites, so
+// Schema lives with the Worker: D1 has no migration tool in this app, so
 // tables are created on the first request of each isolate. Add new statements
 // at the end; never edit existing ones in place once deployed.
 const SCHEMA = [

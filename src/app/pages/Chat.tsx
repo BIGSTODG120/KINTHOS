@@ -282,7 +282,7 @@ function SetupCard() {
         Get a FreeBuff key
         <ArrowUpRight className="size-4" />
       </a>
-      <p className="mt-4 text-[12.5px] text-faint">Locally in .env. On FreeBuff Sites, in Secrets.</p>
+      <p className="mt-4 text-[12.5px] text-faint">Locally in .env. On your host, in its secret store.</p>
     </motion.div>
   )
 }
