@@ -89,3 +89,16 @@ Status: not built.
 - Incident contact and on-call owner.
 
 The license is settled: AGPL-3.0-only is applied in [LICENSE](../LICENSE).
+
+## Order to take the launch blockers next without hosting
+
+Ranked by what can be finished without hosting a site, a phone or other people:
+
+1. **Backup and restore test on D1.** Run it now on the local database. Export local data, clear a test copy, restore it and check that the ledger and chats come back.
+2. **Accessibility audit against WCAG 2.2 AA.** Can be done on the local app with keyboard, zoom, contrast and screen reader checks. The cost is time and care, not hosting.
+3. **Real checked state resource entries.** Can be entered and dated locally in the admin ledger, one state at a time. Each entry needs a person to check the official page. The full set is long work, not blocked by hosting.
+4. **Incident contact and on-call owner.** The owner can choose a named person and a contact path now. Real cover still needs someone who can answer.
+5. **Real device install test on iOS and Android.** Needs physical phones. Without hosting, a secure public address or a tunnel is needed for install and offline tests.
+6. **Real peer supporter rows.** Needs real people who agree to be listed and checked credentials. It cannot be finished alone.
+7. **Clinical and legal review.** Needs a clinician and a lawyer. It cannot be finished alone and needs time and money.
+8. **Real FreeBuff sign-in and a second member account test.** Needs a hosted copy and a registered sign-in client. This one waits for hosting.

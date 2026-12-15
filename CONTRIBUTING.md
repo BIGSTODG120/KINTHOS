@@ -23,7 +23,7 @@ bun test tests
 bun run secrets
 ```
 
-The browser and offline checks in [README.md](README.md) need a running dev server.
+The browser and offline checks in [docs/RUN_IT.md](docs/RUN_IT.md) need a running dev server.
 
 ## Report a security problem
 
